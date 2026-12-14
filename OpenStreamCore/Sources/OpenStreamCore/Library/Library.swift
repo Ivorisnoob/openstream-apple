@@ -39,13 +39,36 @@ public struct HistoryItem: Codable, Hashable, Sendable, Identifiable {
     public var id: String { "\(title.ref):\(season ?? 0):\(episode ?? 0):\(watchedAt.timeIntervalSince1970)" }
 }
 
-/// The viewer's own things: Watchlist, where they stopped, what they finished.
+/// A list the viewer made and named ("Date Night", "Ghibli"), newest addition first.
+public struct UserList: Codable, Hashable, Sendable, Identifiable {
+    public var id: UUID
+    public var name: String
+    public var titles: [TitleSummary]
+    public var createdAt: Date
+
+    public init(id: UUID = UUID(), name: String, titles: [TitleSummary] = [], createdAt: Date = .now) {
+        self.id = id
+        self.name = name
+        self.titles = titles
+        self.createdAt = createdAt
+    }
+
+    public func contains(_ ref: TitleRef) -> Bool {
+        titles.contains { $0.ref == ref }
+    }
+}
+
+/// The viewer's own things: Watchlist, their lists, where they stopped, what they finished.
 @MainActor
 @Observable
 public final class Library {
     public private(set) var watchlist: [TitleSummary] = []
     public private(set) var continueWatching: [ContinueItem] = []
     public private(set) var history: [HistoryItem] = []
+    public private(set) var lists: [UserList] = []
+    /// Titles the viewer asked not to be shown again while browsing.
+    public private(set) var hidden: [TitleSummary] = []
+    private var hiddenRefs: Set<TitleRef> { Set(hidden.map(\.ref)) }
     private var positions: [String: PlaybackPosition] = [:]
     private var watched: Set<String> = []
 
@@ -63,14 +86,18 @@ public final class Library {
         var history: [HistoryItem]
         var positions: [String: PlaybackPosition]
         var watched: Set<String>
+        var lists: [UserList]
+        var hidden: [TitleSummary]
 
         init(watchlist: [TitleSummary], continueWatching: [ContinueItem], history: [HistoryItem],
-             positions: [String: PlaybackPosition], watched: Set<String>) {
+             positions: [String: PlaybackPosition], watched: Set<String>, lists: [UserList], hidden: [TitleSummary]) {
             self.watchlist = watchlist
             self.continueWatching = continueWatching
             self.history = history
             self.positions = positions
             self.watched = watched
+            self.lists = lists
+            self.hidden = hidden
         }
 
         // Every field optional, so a file from an older version always opens.
@@ -81,6 +108,8 @@ public final class Library {
             history = (try? c.decodeIfPresent([HistoryItem].self, forKey: .history)) ?? []
             positions = (try? c.decodeIfPresent([String: PlaybackPosition].self, forKey: .positions)) ?? [:]
             watched = (try? c.decodeIfPresent(Set<String>.self, forKey: .watched)) ?? []
+            lists = (try? c.decodeIfPresent([UserList].self, forKey: .lists)) ?? []
+            hidden = (try? c.decodeIfPresent([TitleSummary].self, forKey: .hidden)) ?? []
         }
     }
 
@@ -94,6 +123,8 @@ public final class Library {
         history = snapshot.history
         positions = snapshot.positions
         watched = snapshot.watched
+        lists = snapshot.lists
+        hidden = snapshot.hidden
     }
 
     // MARK: Watchlist
@@ -109,6 +140,81 @@ public final class Library {
             watchlist.insert(title, at: 0)
         }
         save()
+    }
+
+    // MARK: Lists
+
+    /// A new list, holding `title` when it was made from a title's menu.
+    @discardableResult
+    public func createList(named name: String, with title: TitleSummary? = nil) -> UserList {
+        let list = UserList(name: Self.listName(name), titles: title.map { [$0] } ?? [])
+        lists.append(list)
+        save()
+        return list
+    }
+
+    public func list(_ id: UUID) -> UserList? {
+        lists.first { $0.id == id }
+    }
+
+    public func renameList(_ id: UUID, to name: String) {
+        guard let index = lists.firstIndex(where: { $0.id == id }) else { return }
+        lists[index].name = Self.listName(name)
+        save()
+    }
+
+    public func deleteList(_ id: UUID) {
+        lists.removeAll { $0.id == id }
+        save()
+    }
+
+    public func isInList(_ id: UUID, _ ref: TitleRef) -> Bool {
+        list(id)?.contains(ref) ?? false
+    }
+
+    /// Adds the title to the front of the list, or takes it out if it's there.
+    public func toggle(_ title: TitleSummary, inList id: UUID) {
+        guard let index = lists.firstIndex(where: { $0.id == id }) else { return }
+        if lists[index].contains(title.ref) {
+            lists[index].titles.removeAll { $0.ref == title.ref }
+        } else {
+            lists[index].titles.insert(title, at: 0)
+        }
+        save()
+    }
+
+    public func remove(_ ref: TitleRef, fromList id: UUID) {
+        guard let index = lists.firstIndex(where: { $0.id == id }) else { return }
+        lists[index].titles.removeAll { $0.ref == ref }
+        save()
+    }
+
+    /// An empty name would leave a row with nothing to click on.
+    static func listName(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Untitled List" : trimmed
+    }
+
+    // MARK: Hidden titles
+
+    public func isHidden(_ ref: TitleRef) -> Bool {
+        hiddenRefs.contains(ref)
+    }
+
+    public func hide(_ title: TitleSummary) {
+        guard !isHidden(title.ref) else { return }
+        hidden.insert(title, at: 0)
+        save()
+    }
+
+    public func unhide(_ ref: TitleRef) {
+        hidden.removeAll { $0.ref == ref }
+        save()
+    }
+
+    /// `titles` without the hidden ones, for every place that browses.
+    public func visible(_ titles: [TitleSummary]) -> [TitleSummary] {
+        hiddenRefs.isEmpty ? titles : titles.filter { !hiddenRefs.contains($0.ref) }
     }
 
     // MARK: Progress
@@ -189,6 +295,22 @@ public final class Library {
         save()
     }
 
+    /// A whole season or series at once. Marking every episode watched also takes the series
+    /// out of Continue Watching when what it pointed at is now done, as there's nothing to pick up.
+    public func setWatched(_ isWatched: Bool, _ title: TitleSummary, episodes: [Episode]) {
+        let keys = episodes.map { Self.key(title.ref, season: $0.season, episode: $0.number) }
+        if isWatched {
+            watched.formUnion(keys)
+            for key in keys { positions[key] = nil }
+            if let item = continueItem(for: title.ref), keys.contains(item.key) {
+                continueWatching.removeAll { $0.title.ref == title.ref }
+            }
+        } else {
+            watched.subtract(keys)
+        }
+        save()
+    }
+
     public func removeFromContinueWatching(_ ref: TitleRef) {
         continueWatching.removeAll { $0.title.ref == ref }
         save()
@@ -228,6 +350,7 @@ public final class Library {
         public var watchlist: Int
         public var progress: Int
         public var history: Int
+        public var lists: Int
     }
 
     /// Merges a backup into what's here: nothing is lost on either side, and where both have
@@ -254,13 +377,27 @@ public final class Library {
             items[item.title.ref] = item
         }
         continueWatching = items.values.sorted { $0.position.updatedAt > $1.position.updatedAt }
+        // Lists merge by identity: a list from this Mac gains what the backup's copy holds.
+        var newLists = 0
+        for list in other.lists {
+            if let index = lists.firstIndex(where: { $0.id == list.id }) {
+                let known = Set(lists[index].titles.map(\.ref))
+                lists[index].titles += list.titles.filter { !known.contains($0.ref) }
+            } else {
+                lists.append(list)
+                newLists += 1
+            }
+        }
+        let hiddenKnown = hiddenRefs
+        hidden += other.hidden.filter { !hiddenKnown.contains($0.ref) }
         save()
-        return RestoreSummary(watchlist: newWatchlist.count, progress: progress, history: newHistory.count)
+        return RestoreSummary(watchlist: newWatchlist.count, progress: progress, history: newHistory.count,
+                              lists: newLists)
     }
 
     private var snapshot: Snapshot {
         Snapshot(watchlist: watchlist, continueWatching: continueWatching, history: history,
-                 positions: positions, watched: watched)
+                 positions: positions, watched: watched, lists: lists, hidden: hidden)
     }
 
     // MARK: Saving
@@ -268,8 +405,7 @@ public final class Library {
     /// Written off the main thread; frequent progress updates are batched.
     private func save(soon: Bool = false) {
         guard let file else { return }
-        let snapshot = Snapshot(watchlist: watchlist, continueWatching: continueWatching, history: history,
-                                positions: positions, watched: watched)
+        let snapshot = self.snapshot
         saveTask?.cancel()
         saveTask = Task.detached(priority: .utility) {
             if soon { try? await Task.sleep(for: .seconds(2)) }
@@ -283,8 +419,7 @@ public final class Library {
     public func flush() {
         guard let file else { return }
         saveTask?.cancel()
-        let snapshot = Snapshot(watchlist: watchlist, continueWatching: continueWatching, history: history,
-                                positions: positions, watched: watched)
+        let snapshot = self.snapshot
         if let data = try? JSONEncoder().encode(snapshot) {
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: file, options: .atomic)

@@ -28,6 +28,8 @@ final class AppSettings {
     /// The featured carousel moves on by itself (it never does with Reduce Motion on).
     var heroAdvances: Bool { didSet { save(heroAdvances, Keys.heroAdvances) } }
     var showsContinueOnHome: Bool { didSet { save(showsContinueOnHome, Keys.continueOnHome) } }
+    /// Nothing watched is remembered: no positions, Continue Watching or history.
+    var pausesHistory: Bool { didSet { save(pausesHistory, Keys.pausesHistory) } }
 
     enum StartPage: String, CaseIterable, Identifiable {
         case home, movies, shows, anime, watchlist
@@ -145,6 +147,7 @@ final class AppSettings {
         static let startPage = "openstream.startPage"
         static let heroAdvances = "openstream.home.heroAdvances"
         static let continueOnHome = "openstream.home.continueWatching"
+        static let pausesHistory = "openstream.library.pausesHistory"
         static let autoStart = "openstream.player.autoStart"
         static let resume = "openstream.player.resume"
         static let autoplay = "openstream.player.autoplayNext"
@@ -169,6 +172,7 @@ final class AppSettings {
         startPage = StartPage(rawValue: defaults.string(forKey: Keys.startPage) ?? "") ?? .home
         heroAdvances = defaults.bool(forKey: Keys.heroAdvances)
         showsContinueOnHome = defaults.bool(forKey: Keys.continueOnHome)
+        pausesHistory = defaults.bool(forKey: Keys.pausesHistory)
         startsAutomatically = defaults.bool(forKey: Keys.autoStart)
         resumesPlayback = defaults.bool(forKey: Keys.resume)
         autoplaysNextEpisode = defaults.bool(forKey: Keys.autoplay)
@@ -198,6 +202,7 @@ final class AppSettings {
         startPage = fresh.startPage
         heroAdvances = fresh.heroAdvances
         showsContinueOnHome = fresh.showsContinueOnHome
+        pausesHistory = fresh.pausesHistory
         startsAutomatically = fresh.startsAutomatically
         resumesPlayback = fresh.resumesPlayback
         autoplaysNextEpisode = fresh.autoplaysNextEpisode

@@ -32,6 +32,16 @@ final class TitleModel {
         }
     }
 
+    /// Every aired episode of every numbered season, for marking a whole series at once.
+    func airedEpisodes() async throws -> [Episode] {
+        guard let details = details.value else { return [] }
+        var episodes: [Episode] = []
+        for season in details.playableSeasons where season.number > 0 {
+            episodes += try await tmdb.season(summary.ref.id, number: season.number).episodes.filter(\.hasAired)
+        }
+        return episodes
+    }
+
     private func loadSeason() {
         guard let seasonNumber else { return }
         seasonTask?.cancel()
@@ -184,6 +194,7 @@ private struct TitleHeader: View {
                 .buttonBorderShape(.circle)
                 .controlSize(.large)
                 .help("Share")
+                TitleMoreMenu(model: model, title: summary)
             }
             .padding(.top, 4)
             if let item = app.library.continueItem(for: summary.ref), !item.isNext, item.position.duration > 0 {
@@ -242,6 +253,68 @@ private struct TitleHeader: View {
     }
 }
 
+/// The header's last button: lists, watched marks for the whole title, and hiding it.
+private struct TitleMoreMenu: View {
+    let model: TitleModel
+    let title: TitleSummary
+    @Environment(AppModel.self) private var app
+    @State private var marking = false
+    @State private var markingFailed: String?
+
+    var body: some View {
+        Menu {
+            AddToListMenu(title: title)
+            Divider()
+            if title.kind == .movie {
+                let watched = app.library.isWatched(title.ref)
+                Button(watched ? "Mark as Unwatched" : "Mark as Watched", systemImage: watched ? "eye.slash" : "checkmark.circle") {
+                    app.library.setWatched(!watched, title)
+                }
+            } else {
+                Button("Mark All Episodes as Watched", systemImage: "checkmark.circle") { markSeries(true) }
+                Button("Mark All Episodes as Unwatched", systemImage: "eye.slash") { markSeries(false) }
+            }
+            HideTitleButton(title: title)
+        } label: {
+            if marking {
+                ProgressView().controlSize(.small).frame(width: 22, height: 22)
+            } else {
+                Label("More", systemImage: "ellipsis")
+                    .labelStyle(.iconOnly)
+                    .frame(width: 22, height: 22)
+            }
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .controlSize(.large)
+        .fixedSize()
+        .disabled(marking || model.details.value == nil)
+        .help("More")
+        .alert("Couldn't Mark \(title.name)", isPresented: Binding { markingFailed != nil } set: { if !$0 { markingFailed = nil } }) {
+            Button("OK") {}
+        } message: {
+            Text(markingFailed ?? "")
+        }
+    }
+
+    /// Reads every season first; a series is marked in one go or not at all.
+    private func markSeries(_ isWatched: Bool) {
+        marking = true
+        Task {
+            defer { marking = false }
+            do {
+                let episodes = try await model.airedEpisodes()
+                if !episodes.isEmpty { app.library.setWatched(isWatched, title, episodes: episodes) }
+            } catch is CancellationError {
+            } catch {
+                markingFailed = "Its episodes couldn't be read. \(error.friendlyMessage)"
+            }
+        }
+    }
+}
+
 // MARK: - Episodes
 
 private struct EpisodesSection: View {
@@ -264,6 +337,16 @@ private struct EpisodesSection: View {
                 .font(.title2.bold())
                 .buttonStyle(.borderless)
                 Spacer()
+                if let episodes = model.season.value?.episodes.filter(\.hasAired), !episodes.isEmpty {
+                    let allWatched = episodes.allSatisfy {
+                        app.library.isWatched(details.summary.ref, season: $0.season, episode: $0.number)
+                    }
+                    Button(allWatched ? "Mark Season as Unwatched" : "Mark Season as Watched",
+                           systemImage: allWatched ? "eye.slash" : "checkmark.circle") {
+                        app.library.setWatched(!allWatched, details.summary, episodes: episodes)
+                    }
+                    .buttonStyle(.borderless)
+                }
             }
             .padding(.horizontal, Layout.gutter)
 

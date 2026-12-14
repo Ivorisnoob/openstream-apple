@@ -107,19 +107,23 @@ struct TitleShelf: View {
     let state: LoadState<[TitleSummary]>
     var style: Style = .poster
     var seeAll: Route?
+    @Environment(AppModel.self) private var app
 
     enum Style { case poster, wide, ranked }
 
     var body: some View {
+        // Ranks are numbered before hidden titles leave, so a chart never claims a false place.
+        let ranked = Array((state.value ?? TitleSummary.placeholders(8)).enumerated())
+            .filter { !app.library.isHidden($0.element.ref) }
         switch state {
         case .failed:
             EmptyView()
-        case .loaded(let titles) where titles.isEmpty:
+        case .loaded where ranked.isEmpty:
+            // Nothing loaded, or every title hidden: no heading over an empty row.
             EmptyView()
         default:
-            let titles = state.value ?? TitleSummary.placeholders(8)
             Shelf(title: title, seeAll: state.value == nil ? nil : seeAll) {
-                ForEach(Array(titles.enumerated()), id: \.element.id) { index, title in
+                ForEach(ranked, id: \.element.id) { index, title in
                     TitleLink(title: title) {
                         switch style {
                         case .poster: PosterCard(title: title)

@@ -453,6 +453,7 @@ final class PlaybackModel {
     // MARK: Progress
 
     func saveProgress() {
+        guard app?.settings.pausesHistory != true else { return }
         guard let title, current != nil, let item = player.currentItem else { return }
         let seconds = CMTimeGetSeconds(item.currentTime())
         let duration = CMTimeGetSeconds(item.duration)
@@ -496,7 +497,7 @@ final class PlaybackModel {
     }
 
     private func markFinished() {
-        guard let title else { return }
+        guard let title, app?.settings.pausesHistory != true else { return }
         library.finish(title, season: episode?.season, episode: episode?.number, episodeName: episode?.name, next: nextEpisode)
     }
 

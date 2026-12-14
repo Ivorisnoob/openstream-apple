@@ -215,6 +215,28 @@ private struct LibrarySettings: View {
                 LabeledContent("Watchlist", value: "\(library.watchlist.count) titles")
                 LabeledContent("Continue Watching", value: "\(library.continueWatching.count) titles")
                 LabeledContent("History", value: "\(library.history.count) entries")
+                LabeledContent("Lists", value: "\(library.lists.count)")
+            }
+            Section {
+                @Bindable var settings = app.settings
+                Toggle("Pause Watch History", isOn: $settings.pausesHistory)
+            } footer: {
+                Text("While paused, nothing you watch is remembered: no places to resume, no Continue Watching, no history.")
+            }
+            Section {
+                if library.hidden.isEmpty {
+                    Text("None").foregroundStyle(.secondary)
+                } else {
+                    ForEach(library.hidden) { title in
+                        LabeledContent(title.name) {
+                            Button("Show") { library.unhide(title.ref) }
+                        }
+                    }
+                }
+            } header: {
+                Text("Hidden Titles")
+            } footer: {
+                Text("Titles you hid stay off Home, the browse pages and their full lists. Search still finds them.")
             }
             Section {
                 HStack {
@@ -227,7 +249,7 @@ private struct LibrarySettings: View {
             } header: {
                 Text("Backup")
             } footer: {
-                Text("A backup holds your Watchlist, where you are in everything, what you've watched and your history. Restoring adds it to what's here; nothing is removed.")
+                Text("A backup holds your Watchlist, your lists, where you are in everything, what you've watched, your history and hidden titles. Restoring adds it to what's here; nothing is removed.")
             }
             Section("Clear") {
                 Button("Clear History…") { confirmation = .history }
@@ -249,7 +271,7 @@ private struct LibrarySettings: View {
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             do {
                 let summary = try library.restore(Data(contentsOf: url))
-                message = "Restored: \(summary.watchlist) Watchlist titles, \(summary.progress) positions, \(summary.history) history entries."
+                message = "Restored: \(summary.watchlist) Watchlist titles, \(summary.lists) lists, \(summary.progress) positions, \(summary.history) history entries."
             } catch {
                 message = "That file isn't an OpenStream library backup."
             }

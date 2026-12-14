@@ -98,7 +98,7 @@ struct HeroCarousel: View {
     private var height: CGFloat { min(max(width * 0.44, 380), 640) }
 
     var body: some View {
-        let titles = state.value ?? []
+        let titles = app.library.visible(state.value ?? [])
         ZStack(alignment: .bottom) {
             if titles.isEmpty {
                 Rectangle().fill(.quaternary)
@@ -138,6 +138,10 @@ struct HeroCarousel: View {
         .overlay(alignment: .leading) { arrow(forward: false, count: titles.count) }
         .overlay(alignment: .trailing) { arrow(forward: true, count: titles.count) }
         .onHover { hovering = $0 }
+        .onChange(of: titles.count) { _, count in
+            // Hiding the slide on screen leaves the index past the end.
+            if index >= count { index = 0 }
+        }
         .environment(\.colorScheme, .dark)
         .task(id: "\(titles.count)-\(hovering)-\(app.settings.heroAdvances)") {
             guard titles.count > 1, !hovering, !reduceMotion, app.settings.heroAdvances else { return }

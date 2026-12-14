@@ -10,9 +10,11 @@ enum Route: Hashable {
 }
 
 /// The sidebar's places. Each keeps its own trail of pages, as the TV app's sidebar does.
-enum SidebarItem: Hashable, CaseIterable, Identifiable {
+enum SidebarItem: Hashable, Identifiable {
     case search, home, movies, shows, anime
     case continueWatching, watchlist, history
+    /// One of the viewer's own lists; its name comes from the library.
+    case userList(UUID)
     case sources
 
     var id: Self { self }
@@ -27,6 +29,7 @@ enum SidebarItem: Hashable, CaseIterable, Identifiable {
         case .continueWatching: "Continue Watching"
         case .watchlist: "Watchlist"
         case .history: "History"
+        case .userList: "List"
         case .sources: "Sources"
         }
     }
@@ -41,6 +44,7 @@ enum SidebarItem: Hashable, CaseIterable, Identifiable {
         case .continueWatching: "play.circle"
         case .watchlist: "bookmark"
         case .history: "clock"
+        case .userList: "list.bullet.rectangle"
         case .sources: "antenna.radiowaves.left.and.right"
         }
     }
