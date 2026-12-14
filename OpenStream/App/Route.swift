@@ -7,8 +7,8 @@ enum Route: Hashable {
     case person(id: Int, name: String)
     case list(TitleList, name: String)
     case genre(Genre, kind: MediaKind, anime: Bool)
-    /// What's popular on a streaming service, films and series.
-    case service(StreamingService)
+    /// What's popular on a streaming service, opening on films or series.
+    case service(StreamingService, MediaKind)
 }
 
 /// The sidebar's places. Each keeps its own trail of pages, as the TV app's sidebar does.

@@ -22,8 +22,9 @@ final class BrowseModel {
 
         var id: String { key ?? title }
 
-        var seeAll: Route {
-            if let service { .service(service) } else { .list(list, name: title) }
+        /// A service's page opens on the kind its row leads with, which in some countries is all it has.
+        func seeAll(leading: TitleSummary?) -> Route {
+            if let service { .service(service, leading?.kind ?? .movie) } else { .list(list, name: title) }
         }
     }
 

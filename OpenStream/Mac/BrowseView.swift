@@ -23,7 +23,7 @@ struct BrowseView: View {
                         }
                         ForEach(shelves) { spec in
                             TitleShelf(title: spec.title, state: model.states[spec.id] ?? .loading, style: spec.style,
-                                       seeAll: spec.seeAll)
+                                       seeAll: spec.seeAll(leading: model.states[spec.id]?.value?.first))
                         }
                     }
                     .padding(.bottom, 40)
@@ -50,7 +50,12 @@ struct BrowseView: View {
 /// "Popular on Netflix" in full: its films or its series, as the service's own app splits them.
 struct ServiceView: View {
     let service: StreamingService
-    @State private var kind = MediaKind.movie
+    @State private var kind: MediaKind
+
+    init(service: StreamingService, kind: MediaKind) {
+        self.service = service
+        _kind = State(initialValue: kind)
+    }
 
     var body: some View {
         TitleListView(list: service.list(kind, region: StreamingService.region()), name: service.name)
