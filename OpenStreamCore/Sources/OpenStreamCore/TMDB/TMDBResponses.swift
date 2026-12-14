@@ -231,7 +231,9 @@ struct DetailsDTO: Decodable, Sendable {
                                      posterPath: season.posterPath, airDate: season.airDate ?? "")
             },
             studios: ((kind == .movie ? productionCompanies : networks) ?? []).compactMap(\.name).prefix(3).map { $0 },
-            nextEpisodeDate: nextEpisodeToAir?.airDate
+            nextEpisodeDate: nextEpisodeToAir?.airDate,
+            nextEpisode: nextEpisodeToAir?.episode(season: 1),
+            lastEpisode: lastEpisodeToAir?.episode(season: 1)
         )
     }
 

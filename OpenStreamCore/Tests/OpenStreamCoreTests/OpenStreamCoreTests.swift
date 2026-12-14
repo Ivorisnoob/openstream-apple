@@ -493,3 +493,53 @@ struct HLSMasterTests {
         #expect(HLSMaster.clean("#EXTM3U\n#EXTINF:4,\nseg.ts", base: base) == nil)
     }
 }
+
+@Suite("Upcoming")
+@MainActor
+struct UpcomingTests {
+    private let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar
+    }()
+
+    private func day(_ string: String) -> Date { calendar.startOfDay(for: TMDBDate.parse(string)!) }
+
+    @Test func readsNextAndLastEpisodes() throws {
+        var details = try decode(DetailsDTO.self, "tv").details(kind: .tv)
+        #expect(details.lastEpisode?.season == 5 && details.lastEpisode?.number == 16)
+        #expect(details.nextEpisode == nil)
+        details.nextEpisode = Episode(season: 6, number: 1, name: "New", overview: "", stillPath: nil,
+                                      airDate: "2013-10-06", runtime: 47)
+        #expect(Upcoming.seasonsToRead(details) == [6, 5])
+    }
+
+    @Test func keepsEpisodesInsideTheWindow() throws {
+        var details = try decode(DetailsDTO.self, "tv").details(kind: .tv)
+        details.nextEpisode = Episode(season: 5, number: 17, name: "Next", overview: "", stillPath: nil,
+                                      airDate: "2013-10-06", runtime: 47)
+        let season = Season(number: 5, name: "Season 5", overview: "", episodes: (14...16).map {
+            Episode(season: 5, number: $0, name: "E\($0)", overview: "", stillPath: nil,
+                    airDate: "2013-09-\(15 + ($0 - 14) * 7)", runtime: 47)
+        })
+        let window = Upcoming.window(from: day("2013-09-28"), calendar: calendar)
+        let entries = Upcoming.sorted(Upcoming.entries(title: details.summary, details: details, seasons: [season],
+                                                       window: window, calendar: calendar))
+        // E14 aired more than a week before; E15, E16 and the next one (from details alone) show.
+        #expect(entries.compactMap(\.episode?.number) == [15, 16, 17])
+        #expect(entries.first?.day == day("2013-09-22"))
+    }
+
+    @Test func candidatesAreSeriesInProgressThenTheWatchlist() {
+        let show = TitleSummary(ref: TitleRef(kind: .tv, id: 1), name: "Show")
+        let film = TitleSummary(ref: TitleRef(kind: .movie, id: 2), name: "Film", date: "2099-01-01")
+        let watched = TitleSummary(ref: TitleRef(kind: .movie, id: 3), name: "Seen")
+        let history = [HistoryItem(title: watched, season: nil, episode: nil, episodeName: nil, watchedAt: .now),
+                       HistoryItem(title: show, season: 1, episode: 1, episodeName: nil, watchedAt: .now)]
+        let titles = Upcoming.candidates(watchlist: [film, show], continueWatching: [], history: history)
+        #expect(titles.map(\.ref) == [show.ref, film.ref])
+        let window = Upcoming.window(from: day("2098-12-30"), calendar: calendar)
+        #expect(Upcoming.film(film, window: window, calendar: calendar)?.day == day("2099-01-01"))
+        #expect(Upcoming.film(film, window: Upcoming.window(calendar: calendar), calendar: calendar) == nil)
+    }
+}

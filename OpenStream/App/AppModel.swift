@@ -28,6 +28,7 @@ final class AppModel {
     @ObservationIgnored private(set) lazy var movies = BrowseModel(tmdb: tmdb, style: .movies)
     @ObservationIgnored private(set) lazy var shows = BrowseModel(tmdb: tmdb, style: .shows)
     @ObservationIgnored private(set) lazy var anime = BrowseModel(tmdb: tmdb, style: .anime)
+    @ObservationIgnored private(set) lazy var upcoming = UpcomingModel(tmdb: tmdb)
 
     init() {
         let support = URL.applicationSupportDirectory.appending(path: "OpenStream")

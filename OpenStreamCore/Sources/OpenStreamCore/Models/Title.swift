@@ -169,6 +169,9 @@ public struct TitleDetails: Hashable, Sendable {
     public var seasons: [SeasonSummary]
     public var studios: [String]
     public var nextEpisodeDate: String?
+    /// The series' next episode to air and the one that aired last, for Upcoming.
+    public var nextEpisode: Episode?
+    public var lastEpisode: Episode?
 
     public var ref: TitleRef { summary.ref }
 
