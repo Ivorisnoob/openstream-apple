@@ -160,10 +160,12 @@ public enum OpenSubtitles {
     /// few per language.
     public static func search(_ identity: MediaIdentity, preferred: [String]) async -> [SubtitleOption] {
         guard let imdb = identity.imdbID?.replacingOccurrences(of: "tt", with: ""), let number = Int(imdb) else { return [] }
+        // OpenSubtitles files episodes under IMDb's numbering, which isn't always TMDB's.
+        let episode = await IMDbEpisodes.shared.numbering(for: identity)
         // Path segments must be in alphabetical order or the API refuses the query.
         let base = identity.ref.kind == .movie
             ? "imdbid-\(number)"
-            : "episode-\(identity.episode)/imdbid-\(number)/season-\(identity.season)"
+            : "episode-\(episode.episode)/imdbid-\(number)/season-\(episode.season)"
         async let english = query("\(base)/sublanguageid-eng")
         async let all = query(base)
         let results = await english + all

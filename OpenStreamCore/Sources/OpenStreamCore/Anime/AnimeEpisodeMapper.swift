@@ -17,19 +17,19 @@ public struct AnimeEpisodeRef: Sendable, Hashable {
 /// TMDB keeps a show's seasons under one id while AniList gives every season (or cour) its own
 /// entry. ani.zip (keyless) finds the franchise's first entry from the TMDB id, AniList's GraphQL
 /// API (keyless, ~90 requests a minute) walks its sequels, and each entry's ani.zip episode list is
-/// checked for the TMDB season and episode, then for the episode's air date. Titles ani.zip doesn't
+/// matched to the TMDB episode by its air date and numbers (see `pick`). Titles ani.zip doesn't
 /// know map to nil. As OpenStream for Android does it; these services promise nothing.
 public actor AnimeEpisodeMapper {
     public static let shared = AnimeEpisodeMapper()
 
-    private struct EpisodeMapping: Sendable {
+    struct EpisodeMapping: Sendable {
         var anilistEpisode: Int
         var season: Int?
         var number: Int?
         var airDate: String?
     }
 
-    private struct Entry: Sendable {
+    struct Entry: Sendable {
         var anilistID: Int
         var malID: Int?
         var titles: [String]
@@ -50,10 +50,10 @@ public actor AnimeEpisodeMapper {
     private static let aniList = URL(string: "https://graphql.anilist.co")!
     private static let seriesFormats: Set<String> = ["TV", "TV_SHORT", "ONA"]
 
-    /// `airDate` is the TMDB episode's ("2023-09-29"), used when season numbers don't line up.
-    public func map(_ identity: MediaIdentity, airDate: String?) async -> AnimeEpisodeRef? {
+    /// `airDate` is the TMDB episode's ("2023-09-29"); without it, the identity's own is used.
+    public func map(_ identity: MediaIdentity, airDate: String? = nil) async -> AnimeEpisodeRef? {
         if let known = refs[identity.key] { return known }
-        guard let ref = try? await lookup(identity, airDate: airDate) else { return nil }
+        guard let ref = try? await lookup(identity, airDate: airDate ?? identity.airDate) else { return nil }
         refs[identity.key] = ref
         return ref
     }
@@ -70,19 +70,46 @@ public actor AnimeEpisodeMapper {
             chain.append(entry)
             cursor = entry
         }
+        return Self.pick(in: chain, season: identity.season, episode: identity.episode, airDate: airDate)
+    }
+
+    /// The AniList episode in a franchise's chain of entries that is this TMDB episode.
+    ///
+    /// ani.zip's season and episode numbers are TVDB's, and TVDB and TMDB split many anime into
+    /// seasons differently: TMDB's "S3, E1" can exist on TVDB as another episode altogether.
+    /// So a numbers match counts only when its air date agrees with TMDB's (within a day, or
+    /// either date is unknown); otherwise the episode that aired that day wins, and the numbers
+    /// are the last resort.
+    static func pick(in chain: [Entry], season: Int, episode: Int, airDate: String?) -> AnimeEpisodeRef? {
+        guard let root = chain.first else { return nil }
+        let day = airDate.flatMap(AirDay.number)
+        var numbered: AnimeEpisodeRef?
         for entry in chain {
-            if let match = entry.episodes.first(where: { $0.season == identity.season && $0.number == identity.episode }) {
-                return entry.ref(match.anilistEpisode)
+            guard let match = entry.episodes.first(where: { $0.season == season && $0.number == episode }) else { continue }
+            let matchDay = match.airDate.flatMap(AirDay.number)
+            if let day, let matchDay, abs(day - matchDay) > 1 {
+                numbered = numbered ?? entry.ref(match.anilistEpisode)
+                continue
+            }
+            return entry.ref(match.anilistEpisode)
+        }
+        if let day {
+            for tolerance in [0, 1] {
+                for entry in chain {
+                    let near = entry.episodes.filter { mapping in
+                        mapping.airDate.flatMap(AirDay.number).map { abs($0 - day) <= tolerance } ?? false
+                    }
+                    // Two episodes aired that day: the one numbered like TMDB's, else the first.
+                    if let match = near.first(where: { $0.number == episode }) ?? near.first {
+                        return entry.ref(match.anilistEpisode)
+                    }
+                }
             }
         }
-        if let airDate = airDate.map({ String($0.prefix(10)) }), airDate.count == 10 {
-            for entry in chain {
-                if let match = entry.episodes.first(where: { $0.airDate == airDate }) { return entry.ref(match.anilistEpisode) }
-            }
-        }
+        if let numbered { return numbered }
         // A single-entry show numbers its episodes the same way TMDB does.
-        if identity.season == 1, root.episodeCount.map({ identity.episode <= $0 }) ?? true {
-            return root.ref(identity.episode)
+        if season == 1, root.episodeCount.map({ episode <= $0 }) ?? true {
+            return root.ref(episode)
         }
         return nil
     }

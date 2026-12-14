@@ -93,7 +93,7 @@ public struct AnimeSiteProvider: StreamProvider {
     }
 
     public func resolve(_ identity: MediaIdentity) async throws -> [StreamSource] {
-        guard let ref = await mapper.map(identity, airDate: nil) else { return [] }
+        guard let ref = await mapper.map(identity) else { return [] }
         switch site {
         case .reanime: return await reAnime(ref)
         case .anikoto: return try await anikoto(ref)

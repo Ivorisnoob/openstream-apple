@@ -601,3 +601,131 @@ struct AppVersionTests {
         #expect(!AppVersion.isNewer("", than: "0.1"))
     }
 }
+
+/// The day `weeks` weeks after `start`, as TMDB, Cinemeta and ani.zip write dates.
+private func day(_ start: String, plusWeeks weeks: Int = 0, plusDays days: Int = 0) -> String {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let formatter = DateFormatter()
+    formatter.calendar = calendar
+    formatter.timeZone = calendar.timeZone
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd"
+    let date = calendar.date(byAdding: .day, value: weeks * 7 + days, to: formatter.date(from: start)!)!
+    return formatter.string(from: date)
+}
+
+@Suite("Episode numbering")
+struct EpisodeNumberingTests {
+    typealias Numbering = IMDbEpisodes.Numbering
+    typealias Video = IMDbEpisodes.Video
+
+    @Test func airDays() {
+        #expect(AirDay.number("1970-01-01") == 0)
+        #expect(AirDay.number("1970-01-02") == 1)
+        #expect(AirDay.number("1969-12-31") == -1)
+        #expect(AirDay.number("2024-03-01")! - AirDay.number("2024-02-28")! == 2)
+        #expect(AirDay.number("2023-03-01")! - AirDay.number("2023-02-28")! == 1)
+        #expect(AirDay.number("2023-10-06T15:00:00.000Z") == AirDay.number("2023-10-06"))
+        #expect(AirDay.number("") == nil)
+        #expect(AirDay.number("2023-13-01") == nil)
+    }
+
+    @Test func readsCinemeta() {
+        let json = #"{"meta":{"id":"tt1","videos":[{"season":1,"episode":1,"released":"2023-10-06T15:00:00.000Z"},{"season":"1","number":2,"firstAired":"2023-10-13"},{"name":"no numbers"}]}}"#
+        let videos = IMDbEpisodes.parse(Data(json.utf8))
+        #expect(videos == [Video(season: 1, episode: 1, released: "2023-10-06"), Video(season: 1, episode: 2, released: "2023-10-13")])
+        #expect(IMDbEpisodes.parse(Data("{}".utf8)).isEmpty)
+    }
+
+    /// A weekly show of `count` episodes in one IMDb season, starting on `start`.
+    private func weekly(season: Int, count: Int, from start: String, first: Int = 1) -> [Video] {
+        (0..<count).map { Video(season: season, episode: first + $0, released: day(start, plusWeeks: $0)) }
+    }
+
+    @Test func keepsNumbersBothSitesShare() {
+        let videos = weekly(season: 1, count: 10, from: "2020-01-01") + weekly(season: 2, count: 10, from: "2021-01-06")
+        #expect(IMDbEpisodes.match(Numbering(season: 2, episode: 3), airDate: day("2021-01-06", plusWeeks: 2), in: videos)
+                == Numbering(season: 2, episode: 3))
+    }
+
+    /// TMDB calls the second cour season 2; IMDb counts on in season 1. TMDB's "S2, E1" is
+    /// IMDb's "S1, E13", and IMDb's own "S2, E1" is a later episode altogether.
+    @Test func followsTheAirDateWhenNumbersDiffer() {
+        let videos = weekly(season: 1, count: 24, from: "2023-01-07") + weekly(season: 2, count: 12, from: "2024-07-06")
+        let secondCour = day("2023-01-07", plusWeeks: 12)
+        #expect(IMDbEpisodes.match(Numbering(season: 2, episode: 1), airDate: secondCour, in: videos)
+                == Numbering(season: 1, episode: 13))
+        // Cinemeta's dates are UTC: a late-night Japanese broadcast lands on the day before.
+        #expect(IMDbEpisodes.match(Numbering(season: 2, episode: 1), airDate: day(secondCour, plusDays: 1), in: videos)
+                == Numbering(season: 1, episode: 13))
+    }
+
+    @Test func keepsTMDBNumbersWhenNothingMatches() {
+        let videos = weekly(season: 1, count: 8, from: "2020-01-01")
+        #expect(IMDbEpisodes.match(Numbering(season: 1, episode: 2), airDate: nil, in: videos) == nil)
+        #expect(IMDbEpisodes.match(Numbering(season: 3, episode: 2), airDate: "2025-05-05", in: videos) == nil)
+        #expect(IMDbEpisodes.match(Numbering(season: 1, episode: 2), airDate: "2020-01-08", in: []) == nil)
+    }
+
+    /// A whole season released at once: the numbers decide, and a guess is never made.
+    @Test func seasonsReleasedAtOnce() {
+        let videos = (1...8).map { Video(season: 1, episode: $0, released: "2022-07-01") }
+        #expect(IMDbEpisodes.match(Numbering(season: 1, episode: 3), airDate: "2022-07-01", in: videos) == Numbering(season: 1, episode: 3))
+        #expect(IMDbEpisodes.match(Numbering(season: 2, episode: 3), airDate: "2022-07-01", in: videos) == nil)
+    }
+
+    @Test func specialsStayApart() {
+        let videos = [Video(season: 1, episode: 5, released: "2020-02-05"), Video(season: 0, episode: 1, released: "2020-02-05")]
+        #expect(IMDbEpisodes.match(Numbering(season: 0, episode: 4), airDate: "2020-02-05", in: videos) == Numbering(season: 0, episode: 1))
+        #expect(IMDbEpisodes.match(Numbering(season: 2, episode: 1), airDate: "2020-02-05", in: videos) == Numbering(season: 1, episode: 5))
+    }
+
+    @Test func stremioAsksTMDBNumbersFirstForEpisodes() {
+        let provider = StremioProvider(id: "x", name: "X", endpoint: URL(string: "https://a.b/manifest.json")!)
+        let both = ManifestInfo(types: [], idPrefixes: ["tt", "tmdb:"])
+        let episode = MediaIdentity(ref: TitleRef(kind: .tv, id: 1396), imdbID: "tt0903747", title: "Show",
+                                    year: 2023, season: 2, episode: 1, airDate: "2023-04-01")
+        #expect(provider.candidateIDs(episode, info: both, imdbNumbering: Numbering(season: 1, episode: 13))
+                == ["tmdb:1396:2:1", "tt0903747:1:13"])
+        #expect(provider.candidateIDs(episode, info: ManifestInfo(types: [], idPrefixes: nil), imdbNumbering: Numbering(season: 1, episode: 13))
+                == ["tt0903747:1:13"])
+        let film = MediaIdentity(ref: TitleRef(kind: .movie, id: 27205), imdbID: "tt1375666", title: "Inception", year: 2010)
+        #expect(provider.candidateIDs(film, info: both) == ["tt1375666", "tmdb:27205"])
+    }
+
+    @Test func identityKeepsTheDayOnly() {
+        let identity = MediaIdentity(ref: TitleRef(kind: .tv, id: 1), imdbID: nil, title: "T", year: nil, airDate: "2023-10-06T00:00:00Z")
+        #expect(identity.airDate == "2023-10-06")
+        #expect(MediaIdentity(ref: TitleRef(kind: .tv, id: 1), imdbID: nil, title: "T", year: nil, airDate: "").airDate == nil)
+    }
+
+    // MARK: Anime: ani.zip numbers episodes the TVDB way
+
+    private func entry(_ id: Int, tvdbSeason: Int, count: Int, from start: String) -> AnimeEpisodeMapper.Entry {
+        AnimeEpisodeMapper.Entry(
+            anilistID: id, malID: id * 10, titles: ["Entry \(id)"], episodeCount: count, sequelID: nil,
+            episodes: (1...count).map {
+                AnimeEpisodeMapper.EpisodeMapping(anilistEpisode: $0, season: tvdbSeason, number: $0,
+                                                  airDate: day(start, plusWeeks: $0 - 1))
+            })
+    }
+
+    /// TVDB's season 2 is TMDB's second half of season 1, and TVDB's season 3 is TMDB's season 2:
+    /// TMDB's "S2, E1" also exists on TVDB, as a different episode.
+    @Test func animeFollowsTheAirDateOverClashingNumbers() {
+        let chain = [entry(1, tvdbSeason: 1, count: 12, from: "2019-04-06"),
+                     entry(2, tvdbSeason: 2, count: 12, from: "2019-07-06"),
+                     entry(3, tvdbSeason: 3, count: 11, from: "2021-12-05")]
+        let tmdbS2E1 = AnimeEpisodeMapper.pick(in: chain, season: 2, episode: 1, airDate: "2021-12-05")
+        #expect(tmdbS2E1?.anilistID == 3 && tmdbS2E1?.episode == 1)
+        // TMDB's "S1, E13" isn't on TVDB at all; its air date finds the second entry.
+        let tmdbS1E13 = AnimeEpisodeMapper.pick(in: chain, season: 1, episode: 13, airDate: "2019-07-06")
+        #expect(tmdbS1E13?.anilistID == 2 && tmdbS1E13?.episode == 1)
+        // Numbers whose dates agree, or no date known: the numbers stand.
+        let agreeing = AnimeEpisodeMapper.pick(in: chain, season: 2, episode: 4, airDate: day("2019-07-06", plusWeeks: 3))
+        #expect(agreeing?.anilistID == 2 && agreeing?.episode == 4)
+        let undated = AnimeEpisodeMapper.pick(in: chain, season: 2, episode: 1, airDate: nil)
+        #expect(undated?.anilistID == 2 && undated?.episode == 1)
+    }
+}
