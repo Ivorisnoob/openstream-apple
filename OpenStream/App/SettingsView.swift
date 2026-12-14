@@ -29,6 +29,7 @@ struct SettingsView: View {
 private struct GeneralSettings: View {
     @Environment(AppModel.self) private var app
     @State private var confirmsReset = false
+    @State private var customizesRows = false
 
     var body: some View {
         @Bindable var settings = app.settings
@@ -47,6 +48,9 @@ private struct GeneralSettings: View {
             Section("Home") {
                 Toggle("Move through featured titles on their own", isOn: $settings.heroAdvances)
                 Toggle("Show Continue Watching", isOn: $settings.showsContinueOnHome)
+                LabeledContent("Rows") {
+                    Button("Customize…") { customizesRows = true }
+                }
             }
             Section {
                 HStack {
@@ -56,6 +60,7 @@ private struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
+        .sheet(isPresented: $customizesRows) { HomeRowsSheet() }
         .confirmationDialog("Restore every setting to its default?", isPresented: $confirmsReset) {
             Button("Restore Defaults", role: .destructive) { app.settings.reset() }
         } message: {
@@ -346,5 +351,53 @@ private struct StorageSettings: View {
     private func measure() {
         imageBytes = ImagePipeline.shared.urlCache.currentDiskUsage
         dataBytes = app.tmdb.cacheSize
+    }
+}
+
+/// Home's rows to tick and drag into order, as Music's Library list is edited.
+private struct HomeRowsSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let settings = app.settings
+        let shelves = app.home.shelves
+        let names = Dictionary(shelves.map { ($0.id, $0.title) }) { first, _ in first }
+        let order = HomeRows.ordered(settings.homeRows, defaults: shelves.map(\.id))
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Home Rows").font(.headline)
+            Text("Drag rows into the order you like. Streaming-service rows show what's in each subscription where you are, and stay away where a service has nothing.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            List {
+                ForEach(order, id: \.self) { key in
+                    Toggle(names[key] ?? key, isOn: Binding {
+                        !settings.hiddenHomeRows.contains(key)
+                    } set: { shows in
+                        settings.hiddenHomeRows.removeAll { $0 == key }
+                        if !shows { settings.hiddenHomeRows.append(key) }
+                    })
+                }
+                .onMove { from, to in
+                    var moved = order
+                    moved.move(fromOffsets: from, toOffset: to)
+                    settings.homeRows = moved
+                }
+            }
+            .listStyle(.bordered)
+            .frame(minHeight: 340)
+            HStack {
+                Button("Restore Defaults") {
+                    settings.homeRows = []
+                    settings.hiddenHomeRows = []
+                }
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 400)
     }
 }

@@ -7,6 +7,8 @@
 - Hide titles you don't want to see while browsing; Settings → Library brings them back
 - Pause Watch History in Settings → Library
 - Upcoming: new episodes of the series you watch and films on your Watchlist, day by day
+- Popular on Netflix, Prime Video, Disney+, Apple TV, HBO Max and Crunchyroll rows on Home, for your country
+- Reorder and hide Home's rows in Settings → General
 
 ## 0.1 (November 2026)
 

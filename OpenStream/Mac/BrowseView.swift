@@ -21,9 +21,9 @@ struct BrowseView: View {
                         if !model.genres.isEmpty, let kind = model.kind {
                             GenreStrip(genres: model.genres, kind: kind)
                         }
-                        ForEach(model.shelves) { spec in
+                        ForEach(shelves) { spec in
                             TitleShelf(title: spec.title, state: model.states[spec.id] ?? .loading, style: spec.style,
-                                       seeAll: .list(spec.list, name: spec.title))
+                                       seeAll: spec.seeAll(leading: model.states[spec.id]?.value?.first))
                         }
                     }
                     .padding(.bottom, 40)
@@ -36,7 +36,40 @@ struct BrowseView: View {
         .navigationTitle(name)
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .task { model.loadIfNeeded() }
+        .task(id: shelves.map(\.id)) {
+            model.want(shelves.map(\.id))
+            model.loadIfNeeded()
+        }
+    }
+
+    private var shelves: [BrowseModel.ShelfSpec] {
+        model.arranged(order: app.settings.homeRows, hidden: app.settings.hiddenHomeRows)
+    }
+}
+
+/// "Popular on Netflix" in full: its films or its series, as the service's own app splits them.
+struct ServiceView: View {
+    let service: StreamingService
+    @State private var kind: MediaKind
+
+    init(service: StreamingService, kind: MediaKind) {
+        self.service = service
+        _kind = State(initialValue: kind)
+    }
+
+    var body: some View {
+        TitleListView(list: service.list(kind, region: StreamingService.region()), name: service.name)
+            .id(kind)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Picker("Show", selection: $kind) {
+                        Text("Movies").tag(MediaKind.movie)
+                        Text("TV Shows").tag(MediaKind.tv)
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                }
+            }
     }
 }
 

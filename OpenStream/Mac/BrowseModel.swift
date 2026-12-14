@@ -13,8 +13,19 @@ final class BrowseModel {
         let list: TitleList
         var style: TitleShelf.Style = .poster
         var limit = 20
+        /// Home's rows have a key that stays the same whatever the title says, for the viewer's
+        /// order and hidden rows (Settings → General → Home).
+        var key: String?
+        /// A second list taken in turns with the first: a service's series beside its films.
+        var also: TitleList?
+        var service: StreamingService?
 
-        var id: String { title }
+        var id: String { key ?? title }
+
+        /// A service's page opens on the kind its row leads with, which in some countries is all it has.
+        func seeAll(leading: TitleSummary?) -> Route {
+            if let service { .service(service, leading?.kind ?? .movie) } else { .list(list, name: title) }
+        }
     }
 
     let style: Style
@@ -26,11 +37,31 @@ final class BrowseModel {
 
     @ObservationIgnored private let tmdb: TMDB
     @ObservationIgnored private var loading: Task<Void, Never>?
+    /// The shelves on screen: Home leaves out the rows the viewer hid, and loads nothing for them.
+    @ObservationIgnored private var wanted: Set<String>
 
     init(tmdb: TMDB, style: Style) {
         self.tmdb = tmdb
         self.style = style
         shelves = Self.shelves(for: style)
+        wanted = Set(shelves.map(\.id))
+    }
+
+    /// Home's shelves in the viewer's order, without the hidden ones; other places show all of theirs.
+    func arranged(order: [String], hidden: [String]) -> [ShelfSpec] {
+        guard style == .home else { return shelves }
+        let byKey = Dictionary(shelves.map { ($0.id, $0) }) { first, _ in first }
+        let hidden = Set(hidden)
+        return HomeRows.ordered(order, defaults: shelves.map(\.id)).compactMap { hidden.contains($0) ? nil : byKey[$0] }
+    }
+
+    /// Which shelves show. One the viewer just brought back loads now if the rest already have.
+    func want(_ keys: [String]) {
+        wanted = Set(keys)
+        guard loading != nil else { return }
+        for spec in shelves where wanted.contains(spec.id) && states[spec.id] == nil {
+            Task { await loadShelf(spec, fresh: false) }
+        }
     }
 
     var kind: MediaKind? {
@@ -62,7 +93,7 @@ final class BrowseModel {
         loading = Task {
             await withTaskGroup(of: Void.self) { group in
                 group.addTask { await self.loadHero(fresh: fresh) }
-                for spec in shelves {
+                for spec in shelves where wanted.contains(spec.id) {
                     group.addTask { await self.loadShelf(spec, fresh: fresh) }
                 }
                 if let kind {
@@ -92,6 +123,11 @@ final class BrowseModel {
         if states[spec.id]?.value == nil { states[spec.id] = .loading }
         do {
             var titles = try await tmdb.titles(spec.list, fresh: fresh)
+            if let also = spec.also {
+                // A service missing one kind in this country still gets a row of the other.
+                let more = (try? await tmdb.titles(also, fresh: fresh)) ?? []
+                titles = StreamingService.merge(titles, more)
+            }
             if titles.count < spec.limit, spec.limit > 20 {
                 titles += (try? await tmdb.titles(spec.list, page: 2, fresh: fresh)) ?? []
             }
@@ -111,16 +147,24 @@ final class BrowseModel {
         .discover(kind, ["with_genres": genre, "sort_by": "popularity.desc", "vote_count.gte": "100"])
     }
 
+    /// "Popular on Netflix": films and series in the service's subscription where the Mac is.
+    private static func service(_ service: StreamingService) -> ShelfSpec {
+        let region = StreamingService.region()
+        return ShelfSpec(title: "Popular on \(service.name)", list: service.list(.movie, region: region),
+                         key: "service-\(service.rawValue)", also: service.list(.tv, region: region), service: service)
+    }
+
     private static func shelves(for style: Style) -> [ShelfSpec] {
         switch style {
         case .home:
             [
-                ShelfSpec(title: "Top 10 This Week", list: .trending(nil), style: .ranked, limit: 10),
-                ShelfSpec(title: "Trending Movies", list: .trending(.movie, daily: true)),
-                ShelfSpec(title: "Trending Shows", list: .trending(.tv, daily: true)),
-                ShelfSpec(title: "New Episodes This Week", list: .onTheAir, style: .wide),
-                ShelfSpec(title: "Popular Anime", list: .anime(.tv)),
-                ShelfSpec(title: "Top Rated Movies", list: .topRated(.movie)),
+                ShelfSpec(title: "Top 10 This Week", list: .trending(nil), style: .ranked, limit: 10, key: "top10"),
+                ShelfSpec(title: "Trending Movies", list: .trending(.movie, daily: true), key: "trendingMovies"),
+                ShelfSpec(title: "Trending Shows", list: .trending(.tv, daily: true), key: "trendingShows"),
+                ShelfSpec(title: "New Episodes This Week", list: .onTheAir, style: .wide, key: "newEpisodes"),
+            ] + StreamingService.allCases.map(service) + [
+                ShelfSpec(title: "Popular Anime", list: .anime(.tv), key: "anime"),
+                ShelfSpec(title: "Top Rated Movies", list: .topRated(.movie), key: "topRatedMovies"),
             ]
         case .movies:
             [
