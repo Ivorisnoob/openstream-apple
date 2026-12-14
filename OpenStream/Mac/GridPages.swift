@@ -30,6 +30,10 @@ struct TitleListView: View {
         Group {
             if case .failed(let message) = state, titles.isEmpty {
                 LoadFailedView(message: message) { Task { await loadMore() } }
+            } else if reachedEnd, app.library.visible(titles).isEmpty {
+                // An empty list would otherwise keep its loading posters for good.
+                ContentUnavailableView("Nothing Here", systemImage: "film.stack",
+                                       description: Text("TMDB has no titles for this list right now."))
             } else {
                 ScrollView {
                     PosterGrid(items: titles.isEmpty ? TitleSummary.placeholders(18) : app.library.visible(titles)) { title in

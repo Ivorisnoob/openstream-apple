@@ -16,17 +16,20 @@ public struct UpcomingEntry: Hashable, Sendable, Identifiable {
 /// Builds the Upcoming schedule from what the viewer follows, as Android's UpcomingRepository does:
 /// the Watchlist, series in progress, and the seasons of each one's next and last episode.
 public enum Upcoming {
-    /// Series the viewer has started (Continue Watching, then History) and everything on the
-    /// Watchlist, each once. Films only count from the Watchlist: a finished film has nothing to come.
+    /// Series in Continue Watching, everything on the Watchlist, then series from History while
+    /// there's room, each once. History comes last so a long one never pushes out what the viewer
+    /// chose to follow. Films only count from the Watchlist: a finished film has nothing to come.
     public static func candidates(watchlist: [TitleSummary], continueWatching: [ContinueItem],
                                   history: [HistoryItem], limit: Int = 60) -> [TitleSummary] {
         var seen = Set<TitleRef>()
         var titles: [TitleSummary] = []
-        let started = continueWatching.map(\.title) + history.map(\.title)
-        for title in started where title.kind == .tv && seen.insert(title.ref).inserted {
+        for title in continueWatching.map(\.title) where title.kind == .tv && seen.insert(title.ref).inserted {
             titles.append(title)
         }
         for title in watchlist where seen.insert(title.ref).inserted {
+            titles.append(title)
+        }
+        for title in history.map(\.title) where title.kind == .tv && seen.insert(title.ref).inserted {
             titles.append(title)
         }
         return Array(titles.prefix(limit))
