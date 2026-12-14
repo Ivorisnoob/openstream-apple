@@ -11,6 +11,7 @@
 - Reorder and hide Home's rows in Settings → General
 - Sleep timer in the player and the Playback menu: pause after a time or when the episode or film ends
 - OpenStream tells you when a new version is out (OpenStream → Check for Updates…)
+- Fixed: some series played the wrong episode, often from another season, because Stremio add-ons, OpenSubtitles and the anime sites number episodes differently from TMDB. Episodes are now matched by the day they aired
 
 ## 0.1 (November 2026)
 

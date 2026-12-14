@@ -184,7 +184,8 @@ final class PlaybackModel {
                 guard !Task.isCancelled else { return }
                 let identity = MediaIdentity(ref: title.ref, imdbID: details.imdbID, title: details.summary.name,
                                              originalTitle: details.originalName, year: details.summary.year,
-                                             season: self.episode?.season ?? 1, episode: self.episode?.number ?? 1)
+                                             season: self.episode?.season ?? 1, episode: self.episode?.number ?? 1,
+                                             airDate: self.episode?.airDate)
                 self.identity = identity
                 Log.playback.notice("Start \(identity.key, privacy: .public) \(details.summary.name, privacy: .public)")
                 pendingSeek = app?.settings.resumesPlayback == false ? nil
@@ -228,6 +229,8 @@ final class PlaybackModel {
             return
         }
         if let cached = await finder.cached(identity) {
+            // Another episode may have been picked while the cache answered.
+            guard !Task.isCancelled else { return }
             for provider in finder.providers { statuses[provider.id] = .nothing }
             for source in cached { statuses[source.providerID] = .found(cached.filter { $0.providerID == source.providerID }.count) }
             sources = rank(cached)
@@ -656,9 +659,8 @@ final class PlaybackModel {
     private func loadSkipTimes(_ identity: MediaIdentity, details: TitleDetails) {
         let isAnime = details.summary.originalLanguage == "ja" && details.genres.contains { $0.id == 16 }
         guard isAnime else { return }
-        let airDate = episode?.airDate
         skipTask = Task {
-            guard let ref = await AnimeEpisodeMapper.shared.map(identity, airDate: airDate), let malID = ref.malID else { return }
+            guard let ref = await AnimeEpisodeMapper.shared.map(identity), let malID = ref.malID else { return }
             let found = await SkipTimes.segments(malID: malID, episode: identity.ref.kind == .movie ? 1 : ref.episode)
             guard !Task.isCancelled else { return }
             skipTimes = found

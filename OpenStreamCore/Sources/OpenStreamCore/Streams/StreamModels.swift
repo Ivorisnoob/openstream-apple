@@ -7,11 +7,15 @@ public struct MediaIdentity: Hashable, Sendable, Codable {
     public var title: String
     public var originalTitle: String?
     public var year: Int?
+    /// TMDB's season and episode numbers: what the viewer picked.
     public var season: Int
     public var episode: Int
+    /// The episode's TMDB air date ("2023-09-29"), when known. Other catalogs (IMDb, AniList,
+    /// TVDB) number many shows differently; the day an episode aired is how they're matched.
+    public var airDate: String?
 
     public init(ref: TitleRef, imdbID: String?, title: String, originalTitle: String? = nil,
-                year: Int?, season: Int = 1, episode: Int = 1) {
+                year: Int?, season: Int = 1, episode: Int = 1, airDate: String? = nil) {
         self.ref = ref
         self.imdbID = imdbID
         self.title = title
@@ -19,6 +23,7 @@ public struct MediaIdentity: Hashable, Sendable, Codable {
         self.year = year
         self.season = season
         self.episode = episode
+        self.airDate = airDate.flatMap { $0.count >= 10 ? String($0.prefix(10)) : nil }
     }
 
     /// "movie:27205" or "tv:1396:1:3".

@@ -42,10 +42,16 @@ enum Probe {
             return
         }
         log("probe: \(details.summary.name) imdb=\(details.imdbID ?? "-") logo=\(details.logoPath != nil)")
+        let season = parts.count > 2 ? Int(parts[2]) ?? 1 : 1
+        let episode = parts.count > 3 ? Int(parts[3]) ?? 1 : 1
+        // The air date is how IMDb's and AniList's numbering are matched to TMDB's.
+        var airDate: String?
+        if kind == .tv, let list = try? await tmdb.season(id, number: season) {
+            airDate = list.episodes.first { $0.number == episode }?.airDate
+        }
         let identity = MediaIdentity(ref: ref, imdbID: details.imdbID, title: details.summary.name,
                                      originalTitle: details.originalName, year: details.summary.year,
-                                     season: parts.count > 2 ? Int(parts[2]) ?? 1 : 1,
-                                     episode: parts.count > 3 ? Int(parts[3]) ?? 1 : 1)
+                                     season: season, episode: episode, airDate: airDate)
         let store = SourcesStore(folder: FileManager.default.temporaryDirectory.appending(path: "openstream-probe"))
         let only = ProcessInfo.processInfo.environment["OPENSTREAM_PROBE_SOURCES"].map { Set($0.split(separator: ",").map(String.init)) }
         // Every supported source, on or off, unless a list is given.

@@ -29,7 +29,11 @@ public struct StremioProvider: StreamProvider {
         let info = await manifest.info(for: baseURL)
         let type = identity.ref.kind == .movie ? "movie" : "series"
         if !info.types.isEmpty, !info.types.contains(type) { return [] }
-        for videoID in candidateIDs(identity, info: info) {
+        var imdbNumbering: IMDbEpisodes.Numbering?
+        if identity.ref.kind == .tv, info.takesIMDb, identity.imdbID != nil {
+            imdbNumbering = await IMDbEpisodes.shared.numbering(for: identity)
+        }
+        for videoID in candidateIDs(identity, info: info, imdbNumbering: imdbNumbering) {
             let url = baseURL.appending(path: "stream/\(type)/\(videoID).json")
             guard let data = try await SourceHTTP.get(url, headers: ["Accept": "application/json"]) else { continue }
             let releases = Self.parse(data, providerID: id, providerName: name, title: identity.title)
@@ -39,15 +43,21 @@ public struct StremioProvider: StreamProvider {
         return []
     }
 
-    /// The add-on's preferred id scheme first; the next only when the first finds nothing.
-    func candidateIDs(_ identity: MediaIdentity, info: ManifestInfo) -> [String] {
-        let suffix = identity.ref.kind == .movie ? "" : ":\(identity.season):\(identity.episode)"
-        let takesIMDb = info.idPrefixes.map { $0.contains { $0.hasPrefix("tt") || $0 == "imdb" } } ?? true
-        let takesTMDB = info.idPrefixes?.contains { $0.hasPrefix("tmdb") } ?? false
-        var ids: [String] = []
-        if let imdb = identity.imdbID, imdb.hasPrefix("tt"), takesIMDb { ids.append(imdb + suffix) }
-        if takesTMDB { ids.append("tmdb:\(identity.ref.id)\(suffix)") }
-        return ids
+    /// The ids to ask for, in turn; the next only when the one before finds nothing.
+    ///
+    /// An episode asked by IMDb id is numbered the way IMDb numbers the show (`imdbNumbering`,
+    /// from `IMDbEpisodes`), which often isn't TMDB's: sending TMDB's season and episode with
+    /// an IMDb id fetched another episode. A `tmdb:` id carries TMDB's own numbers, so for an
+    /// episode it goes first when the add-on takes both; films keep IMDb first.
+    func candidateIDs(_ identity: MediaIdentity, info: ManifestInfo,
+                      imdbNumbering: IMDbEpisodes.Numbering? = nil) -> [String] {
+        let isMovie = identity.ref.kind == .movie
+        let imdbNumbers = imdbNumbering ?? IMDbEpisodes.Numbering(season: identity.season, episode: identity.episode)
+        let tmdbSuffix = isMovie ? "" : ":\(identity.season):\(identity.episode)"
+        let imdbSuffix = isMovie ? "" : ":\(imdbNumbers.season):\(imdbNumbers.episode)"
+        let imdbID = identity.imdbID.flatMap { $0.hasPrefix("tt") && info.takesIMDb ? $0 + imdbSuffix : nil }
+        let tmdbID = info.takesTMDB ? "tmdb:\(identity.ref.id)\(tmdbSuffix)" : nil
+        return (isMovie ? [imdbID, tmdbID] : [tmdbID, imdbID]).compactMap { $0 }
     }
 
     /// Streams grouped by release: add-ons list one release once per file host.
@@ -145,6 +155,9 @@ struct ManifestInfo: Sendable {
     var types: Set<String>
     /// Nil when the add-on doesn't say: then IMDb ids are assumed, as in Stremio itself.
     var idPrefixes: [String]?
+
+    var takesIMDb: Bool { idPrefixes.map { $0.contains { $0.hasPrefix("tt") || $0 == "imdb" } } ?? true }
+    var takesTMDB: Bool { idPrefixes?.contains { $0.hasPrefix("tmdb") } ?? false }
 }
 
 /// Read once per run; add-ons rarely change what they serve.
