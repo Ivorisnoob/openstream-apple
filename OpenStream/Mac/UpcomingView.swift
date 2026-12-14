@@ -31,14 +31,15 @@ final class UpcomingModel {
             var entries: [UpcomingEntry] = []
             var failures = 0
             // A few titles at a time: TMDB answers fast, and most come from the cache.
-            await withTaskGroup(of: [UpcomingEntry]?.self) { group in
+            await withTaskGroup(of: Reading.self) { group in
                 var pending = titles.makeIterator()
                 for _ in 0..<6 {
                     guard let title = pending.next() else { break }
                     group.addTask { await Self.entries(for: title, tmdb: tmdb, window: window, fresh: fresh) }
                 }
                 for await result in group {
-                    if let result { entries += result } else { failures += 1 }
+                    entries += result.entries
+                    if result.failed { failures += 1 }
                     if let title = pending.next() {
                         group.addTask { await Self.entries(for: title, tmdb: tmdb, window: window, fresh: fresh) }
                     }
@@ -53,20 +54,27 @@ final class UpcomingModel {
         }
     }
 
-    /// nil when the title couldn't be read at all.
+    /// What one title gave, and whether its details couldn't be read: when every title failed the
+    /// page says so rather than claiming nothing is coming.
+    private nonisolated struct Reading: Sendable {
+        var entries: [UpcomingEntry] = []
+        var failed = false
+    }
+
     private nonisolated static func entries(for title: TitleSummary, tmdb: TMDB, window: DateInterval,
-                                            fresh: Bool) async -> [UpcomingEntry]? {
+                                            fresh: Bool) async -> Reading {
+        let details = try? await tmdb.details(title.ref, fresh: fresh)
         if title.kind == .movie {
             // The Watchlist's copy may be old; the details carry the current release date.
-            let current = (try? await tmdb.details(title.ref, fresh: fresh))?.summary ?? title
-            return Upcoming.film(current, window: window).map { [$0] } ?? []
+            let current = details?.summary ?? title
+            return Reading(entries: Upcoming.film(current, window: window).map { [$0] } ?? [], failed: details == nil)
         }
-        guard let details = try? await tmdb.details(title.ref, fresh: fresh) else { return nil }
+        guard let details else { return Reading(failed: true) }
         var seasons: [Season] = []
         for number in Upcoming.seasonsToRead(details) {
             if let season = try? await tmdb.season(title.ref.id, number: number, fresh: fresh) { seasons.append(season) }
         }
-        return Upcoming.entries(title: title, details: details, seasons: seasons, window: window)
+        return Reading(entries: Upcoming.entries(title: title, details: details, seasons: seasons, window: window))
     }
 }
 
