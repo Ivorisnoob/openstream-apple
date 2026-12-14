@@ -53,6 +53,17 @@ private struct GeneralSettings: View {
                 }
             }
             Section {
+                Toggle("Check for updates automatically", isOn: $settings.checksForUpdates)
+                LabeledContent("Version \(app.updates.currentVersion)") {
+                    Button("Check Now") { Task { await app.updates.check(asked: true) } }
+                        .disabled(app.updates.isChecking)
+                }
+            } header: {
+                Text("Updates")
+            } footer: {
+                Text("Once a day OpenStream looks at its releases on GitHub and offers a newer version's download page.")
+            }
+            Section {
                 HStack {
                     Spacer()
                     Button("Restore Default Settings…") { confirmsReset = true }

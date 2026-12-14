@@ -54,10 +54,17 @@ private struct MainWindow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openWindow) private var openWindow
 
+    @Environment(\.openURL) private var openURL
+
     var body: some View {
+        @Bindable var updates = app.updates
         RootView()
             .preferredColorScheme(app.settings.appearance.colorScheme)
             .onChange(of: app.playback.windowRequests) { _, _ in openWindow(id: PlayerWindow.id) }
+            .task { app.updates.checkIfDue(enabled: app.settings.checksForUpdates) }
+            .sheet(item: $updates.offer) { offer in
+                UpdateSheet(offer: offer) { url in openURL(url) }
+            }
     }
 }
 
@@ -79,6 +86,13 @@ private struct AppCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") {
+                openWindow(id: "main")
+                Task { await model.updates.check(asked: true) }
+            }
+            .disabled(model.updates.isChecking)
+        }
         CommandGroup(replacing: .newItem) {
             Button("New List…") {
                 // The name sheet hangs off the main window, which may be closed.
@@ -120,6 +134,9 @@ private struct AppCommands: Commands {
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
                 .disabled(model.playback.nextEpisode == nil || !model.playback.isActive)
             Button("Search for Streams Again") { model.playback.searchAgain() }
+                .disabled(!model.playback.isActive)
+            Divider()
+            Menu("Sleep Timer") { SleepTimerItems(playback: model.playback) }
                 .disabled(!model.playback.isActive)
         }
     }

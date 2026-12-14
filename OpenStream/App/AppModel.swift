@@ -21,6 +21,7 @@ final class AppModel {
     var focusSearch = 0
     /// The name sheet that's up, for a new list or a rename.
     var listNaming: ListNaming?
+    let updates = UpdateChecker()
 
     /// Home's and the browse pages' models belong to the window, so switching places never
     /// reloads them.

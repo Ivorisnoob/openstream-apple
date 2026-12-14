@@ -33,6 +33,7 @@ final class AppSettings {
     var hiddenHomeRows: [String] { didSet { save(hiddenHomeRows, Keys.hiddenHomeRows) } }
     /// Nothing watched is remembered: no positions, Continue Watching or history.
     var pausesHistory: Bool { didSet { save(pausesHistory, Keys.pausesHistory) } }
+    var checksForUpdates: Bool { didSet { save(checksForUpdates, Keys.checksForUpdates) } }
 
     enum StartPage: String, CaseIterable, Identifiable {
         case home, movies, shows, anime, watchlist
@@ -153,6 +154,7 @@ final class AppSettings {
         static let homeRows = "openstream.home.rows"
         static let hiddenHomeRows = "openstream.home.hiddenRows"
         static let pausesHistory = "openstream.library.pausesHistory"
+        static let checksForUpdates = "openstream.updates.automatic"
         static let autoStart = "openstream.player.autoStart"
         static let resume = "openstream.player.resume"
         static let autoplay = "openstream.player.autoplayNext"
@@ -170,7 +172,7 @@ final class AppSettings {
 
     init() {
         defaults.register(defaults: [
-            Keys.heroAdvances: true, Keys.continueOnHome: true, Keys.autoStart: true, Keys.resume: true,
+            Keys.heroAdvances: true, Keys.continueOnHome: true, Keys.checksForUpdates: true, Keys.autoStart: true, Keys.resume: true,
             Keys.autoplay: true, Keys.countdown: 5,
         ])
         appearance = Appearance(rawValue: defaults.string(forKey: Keys.appearance) ?? "") ?? .system
@@ -180,6 +182,7 @@ final class AppSettings {
         homeRows = defaults.stringArray(forKey: Keys.homeRows) ?? []
         hiddenHomeRows = defaults.stringArray(forKey: Keys.hiddenHomeRows) ?? []
         pausesHistory = defaults.bool(forKey: Keys.pausesHistory)
+        checksForUpdates = defaults.bool(forKey: Keys.checksForUpdates)
         startsAutomatically = defaults.bool(forKey: Keys.autoStart)
         resumesPlayback = defaults.bool(forKey: Keys.resume)
         autoplaysNextEpisode = defaults.bool(forKey: Keys.autoplay)
@@ -212,6 +215,7 @@ final class AppSettings {
         homeRows = fresh.homeRows
         hiddenHomeRows = fresh.hiddenHomeRows
         pausesHistory = fresh.pausesHistory
+        checksForUpdates = fresh.checksForUpdates
         startsAutomatically = fresh.startsAutomatically
         resumesPlayback = fresh.resumesPlayback
         autoplaysNextEpisode = fresh.autoplaysNextEpisode
