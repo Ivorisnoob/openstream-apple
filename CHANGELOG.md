@@ -9,6 +9,8 @@
 - Upcoming: new episodes of the series you watch and films on your Watchlist, day by day
 - Popular on Netflix, Prime Video, Disney+, Apple TV, HBO Max and Crunchyroll rows on Home, for your country
 - Reorder and hide Home's rows in Settings → General
+- Sleep timer in the player and the Playback menu: pause after a time or when the episode or film ends
+- OpenStream tells you when a new version is out (OpenStream → Check for Updates…)
 
 ## 0.1 (November 2026)
 

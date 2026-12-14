@@ -70,6 +70,14 @@ struct PlayerView: View {
                 SubtitleMenu()
             }
             ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    SleepTimerItems(playback: playback)
+                } label: {
+                    Label("Sleep Timer", systemImage: playback.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
+                }
+                .help("Sleep timer")
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     showsInspector.toggle()
                 } label: {
@@ -591,5 +599,29 @@ private struct EpisodeList: View {
             .disabled(!episode.hasAired)
         }
         .listStyle(.sidebar)
+    }
+}
+
+/// The sleep timer's choices, in the player's toolbar and the Playback menu.
+struct SleepTimerItems: View {
+    let playback: PlaybackModel
+
+    var body: some View {
+        switch playback.sleepTimer {
+        case .at(let end):
+            Text("Pauses at \(end, format: .dateTime.hour().minute())")
+        case .endOfItem:
+            Text(playback.episode == nil ? "Pauses when the film ends" : "Pauses when the episode ends")
+        case nil:
+            EmptyView()
+        }
+        Toggle("Off", isOn: Binding { playback.sleepTimer == nil } set: { if $0 { playback.cancelSleepTimer() } })
+        ForEach(PlaybackModel.sleepMinutes, id: \.self) { minutes in
+            Button("In \(Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide)))") {
+                playback.sleep(after: minutes)
+            }
+        }
+        Toggle(playback.episode == nil ? "When the Film Ends" : "When This Episode Ends",
+               isOn: Binding { playback.sleepTimer == .endOfItem } set: { if $0 { playback.sleepAtEnd() } })
     }
 }

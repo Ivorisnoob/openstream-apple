@@ -587,3 +587,17 @@ struct HomeRowTests {
                 == ["service-hbo", "top", "movies", "shows", "service-netflix"])
     }
 }
+
+@Suite("Updates")
+struct AppVersionTests {
+    @Test func comparesNumberByNumber() {
+        #expect(AppVersion.isNewer("v0.2", than: "0.1"))
+        #expect(AppVersion.isNewer("0.10", than: "0.9"))
+        #expect(AppVersion.isNewer("1.0.1", than: "1.0"))
+        #expect(!AppVersion.isNewer("v0.1", than: "0.1"))
+        #expect(!AppVersion.isNewer("0.1.0", than: "0.1"))
+        #expect(!AppVersion.isNewer("0.1", than: "0.2"))
+        #expect(AppVersion.isNewer("0.3-beta", than: "0.2"))
+        #expect(!AppVersion.isNewer("", than: "0.1"))
+    }
+}

@@ -506,6 +506,10 @@ final class PlaybackModel {
             finishedThisItem = true
             markFinished()
         }
+        if sleepTimer == .endOfItem {
+            sleepTimer = nil
+            return
+        }
         guard nextEpisode != nil, app?.settings.autoplaysNextEpisode == true else { return }
         countdown = max(1, app?.settings.nextEpisodeCountdown ?? 5)
         countdownTask = Task {
@@ -524,6 +528,43 @@ final class PlaybackModel {
         countdown = nil
     }
 
+    // MARK: Sleep timer
+
+    /// When playback pauses by itself, as Android's sleep timer: after a time, or when this episode
+    /// or film ends (and then nothing plays next).
+    enum SleepTimer: Equatable {
+        case at(Date)
+        case endOfItem
+    }
+
+    private(set) var sleepTimer: SleepTimer?
+    @ObservationIgnored private var sleepTask: Task<Void, Never>?
+
+    static let sleepMinutes = [15, 30, 45, 60, 90]
+
+    func sleep(after minutes: Int) {
+        let end = Date.now.addingTimeInterval(TimeInterval(minutes * 60))
+        sleepTimer = .at(end)
+        sleepTask?.cancel()
+        sleepTask = Task {
+            try? await Task.sleep(for: .seconds(minutes * 60))
+            guard !Task.isCancelled else { return }
+            sleepTimer = nil
+            player.pause()
+            saveProgress()
+        }
+    }
+
+    func sleepAtEnd() {
+        sleepTask?.cancel()
+        sleepTimer = .endOfItem
+    }
+
+    func cancelSleepTimer() {
+        sleepTask?.cancel()
+        sleepTimer = nil
+    }
+
     // MARK: Stopping
 
     /// The player window closed.
@@ -535,6 +576,7 @@ final class PlaybackModel {
         pickTask?.cancel()
         pickTask = nil
         countdownTask?.cancel()
+        cancelSleepTimer()
         tearDownItem()
         cueText = nil
         phase = .idle
