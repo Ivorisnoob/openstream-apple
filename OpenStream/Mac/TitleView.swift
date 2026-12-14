@@ -259,6 +259,7 @@ private struct TitleMoreMenu: View {
     let title: TitleSummary
     @Environment(AppModel.self) private var app
     @State private var marking = false
+    @State private var markingFailed: String?
 
     var body: some View {
         Menu {
@@ -291,6 +292,11 @@ private struct TitleMoreMenu: View {
         .fixedSize()
         .disabled(marking || model.details.value == nil)
         .help("More")
+        .alert("Couldn't Mark \(title.name)", isPresented: Binding { markingFailed != nil } set: { if !$0 { markingFailed = nil } }) {
+            Button("OK") {}
+        } message: {
+            Text(markingFailed ?? "")
+        }
     }
 
     /// Reads every season first; a series is marked in one go or not at all.
@@ -298,8 +304,12 @@ private struct TitleMoreMenu: View {
         marking = true
         Task {
             defer { marking = false }
-            if let episodes = try? await model.airedEpisodes(), !episodes.isEmpty {
-                app.library.setWatched(isWatched, title, episodes: episodes)
+            do {
+                let episodes = try await model.airedEpisodes()
+                if !episodes.isEmpty { app.library.setWatched(isWatched, title, episodes: episodes) }
+            } catch is CancellationError {
+            } catch {
+                markingFailed = "Its episodes couldn't be read. \(error.friendlyMessage)"
             }
         }
     }
