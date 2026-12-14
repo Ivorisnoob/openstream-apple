@@ -6,6 +6,7 @@
 - Mark a whole season or every episode of a series as watched or unwatched
 - Hide titles you don't want to see while browsing; Settings → Library brings them back
 - Pause Watch History in Settings → Library
+- Upcoming: new episodes of the series you watch and films on your Watchlist, day by day
 
 ## 0.1 (November 2026)
 

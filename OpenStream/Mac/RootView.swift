@@ -49,6 +49,7 @@ struct RootView: View {
         case .anime: BrowseView(model: app.anime, name: "Anime")
         case .continueWatching: ContinueWatchingView()
         case .watchlist: WatchlistView()
+        case .upcoming: UpcomingView()
         case .history: HistoryView()
         case .userList(let id): UserListView(id: id)
         case .sources: SourcesView()
