@@ -76,10 +76,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 /// The menu bar: every place has a command and a shortcut.
 private struct AppCommands: Commands {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New List…") { model.listNaming = .new(nil) }
+            Button("New List…") {
+                // The name sheet hangs off the main window, which may be closed.
+                openWindow(id: "main")
+                model.listNaming = .new(nil)
+            }
                 .keyboardShortcut("n")
         }
         CommandGroup(after: .sidebar) {
