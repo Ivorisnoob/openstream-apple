@@ -78,6 +78,10 @@ private struct AppCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New List…") { model.listNaming = .new(nil) }
+                .keyboardShortcut("n")
+        }
         CommandGroup(after: .sidebar) {
             Divider()
             Button("Refresh") {

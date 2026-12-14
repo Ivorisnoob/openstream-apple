@@ -34,6 +34,7 @@ struct RootView: View {
             }
         }
         .onChange(of: app.focusSearch) { _, _ in searchFocused = true }
+        .sheet(item: $app.listNaming) { ListNameSheet(naming: $0) }
         .frame(minWidth: 820, minHeight: 560)
         .task { await app.sources.refresh() }
     }
@@ -49,6 +50,7 @@ struct RootView: View {
         case .continueWatching: ContinueWatchingView()
         case .watchlist: WatchlistView()
         case .history: HistoryView()
+        case .userList(let id): UserListView(id: id)
         case .sources: SourcesView()
         }
     }
@@ -69,6 +71,7 @@ struct RootView: View {
 
 private struct Sidebar: View {
     @Environment(AppModel.self) private var app
+    @State private var deleting: UserList?
 
     var body: some View {
         List(selection: Binding { app.selection } set: { if let item = $0 { app.select(item) } }) {
@@ -79,11 +82,35 @@ private struct Sidebar: View {
             Section("Library") {
                 ForEach(SidebarItem.library) { row($0) }
             }
+            Section("Lists") {
+                ForEach(app.library.lists) { list in
+                    Label(list.name, systemImage: SidebarItem.userList(list.id).symbol)
+                        .tag(SidebarItem.userList(list.id))
+                        .contextMenu {
+                            Button("Rename…") { app.listNaming = .rename(list) }
+                            Button("Delete List…", role: .destructive) { deleting = list }
+                        }
+                }
+                Button {
+                    app.listNaming = .new(nil)
+                } label: {
+                    Label("New List", systemImage: "plus")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("New List (⌘N)")
+            }
             Section {
                 row(.sources)
             }
         }
         .listStyle(.sidebar)
+        .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } },
+                            presenting: deleting) { list in
+            Button("Delete List", role: .destructive) { app.deleteList(list.id) }
+        } message: { _ in
+            Text("The titles in it stay wherever else you've saved them.")
+        }
         .safeAreaBar(edge: .bottom) {
             // Settings at the sidebar's foot, opening the app's Settings window (⌘,).
             SettingsLink {

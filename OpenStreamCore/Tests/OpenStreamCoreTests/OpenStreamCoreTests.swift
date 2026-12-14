@@ -239,6 +239,73 @@ struct LibraryTests {
         library.flush()
         #expect(Library(file: file).isInWatchlist(show.ref))
     }
+
+    @Test func listsAddRemoveAndSurviveReopening() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "library-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let library = Library(file: file)
+        let film = TitleSummary(ref: TitleRef(kind: .movie, id: 9), name: "Film")
+        let list = library.createList(named: "  Date Night ", with: film)
+        #expect(list.name == "Date Night")
+        library.toggle(show, inList: list.id)
+        #expect(library.list(list.id)?.titles.map(\.ref) == [show.ref, film.ref])
+        library.toggle(show, inList: list.id)
+        #expect(!library.isInList(list.id, show.ref))
+        library.renameList(list.id, to: "")
+        #expect(library.list(list.id)?.name == "Untitled List")
+        library.flush()
+        let reopened = Library(file: file)
+        #expect(reopened.lists.count == 1 && reopened.isInList(list.id, film.ref))
+        reopened.deleteList(list.id)
+        #expect(reopened.lists.isEmpty)
+    }
+
+    @Test func hiddenTitlesLeaveBrowsing() {
+        let library = Library(file: nil)
+        let film = TitleSummary(ref: TitleRef(kind: .movie, id: 9), name: "Film")
+        library.hide(film)
+        library.hide(film)
+        #expect(library.hidden.count == 1)
+        #expect(library.visible([show, film]).map(\.ref) == [show.ref])
+        library.unhide(film.ref)
+        #expect(library.visible([show, film]).count == 2)
+    }
+
+    @Test func markingASeasonWatchedClearsWhatWasInProgress() {
+        let library = Library(file: nil)
+        let episodes = (1...3).map {
+            Episode(season: 1, number: $0, name: "", overview: "", stillPath: nil, airDate: "2020-01-01", runtime: 40)
+        }
+        library.record(show, season: 1, episode: 2, episodeName: nil, stillPath: nil, seconds: 400, duration: 1000)
+        library.setWatched(true, show, episodes: episodes)
+        #expect(episodes.allSatisfy { library.isWatched(show.ref, season: 1, episode: $0.number) })
+        #expect(library.continueWatching.isEmpty)
+        #expect(library.position(show.ref, season: 1, episode: 2) == nil)
+        library.setWatched(false, show, episodes: episodes)
+        #expect(!library.isWatched(show.ref, season: 1, episode: 1))
+    }
+
+    @Test func backupCarriesListsAndHiddenTitles() throws {
+        let source = Library(file: nil)
+        let list = source.createList(named: "Ghibli", with: show)
+        source.hide(TitleSummary(ref: TitleRef(kind: .movie, id: 9), name: "Film"))
+        let target = Library(file: nil)
+        let summary = try target.restore(source.backup())
+        #expect(summary.lists == 1)
+        #expect(target.isInList(list.id, show.ref))
+        #expect(target.hidden.count == 1)
+        #expect(try target.restore(source.backup()).lists == 0)
+        #expect(target.lists.count == 1 && target.hidden.count == 1)
+    }
+
+    @Test func opensAFileFromBeforeLists() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "library-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(#"{"watchlist":[],"watched":["tv:1:1:1"]}"#.utf8).write(to: file)
+        let library = Library(file: file)
+        #expect(library.isWatched(show.ref, season: 1, episode: 1))
+        #expect(library.lists.isEmpty && library.hidden.isEmpty)
+    }
 }
 
 @Suite("Subtitles")

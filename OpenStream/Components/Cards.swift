@@ -268,19 +268,22 @@ struct PersonCard: View {
 /// A card that opens the title's page, with the title's menu on a secondary click.
 struct TitleLink<Label: View>: View {
     let title: TitleSummary
+    /// The list the card is shown in, whose menu then offers to take it out.
+    var list: UUID?
     @ViewBuilder var label: Label
 
     var body: some View {
         NavigationLink(value: Route.title(title)) { label }
             .buttonStyle(CardButtonStyle())
-            .contextMenu { TitleMenuItems(title: title) }
+            .contextMenu { TitleMenuItems(title: title, list: list) }
             .disabled(title.isPlaceholder)
     }
 }
 
-/// The menu every title card shares: play, Watchlist, sharing.
+/// The menu every title card shares: play, Watchlist and lists, sharing.
 struct TitleMenuItems: View {
     let title: TitleSummary
+    var list: UUID?
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -291,6 +294,12 @@ struct TitleMenuItems: View {
         let saved = app.library.isInWatchlist(title.ref)
         Button(saved ? "Remove from Watchlist" : "Add to Watchlist", systemImage: saved ? "bookmark.slash" : "bookmark") {
             app.library.toggleWatchlist(title)
+        }
+        AddToListMenu(title: title)
+        if let list, let name = app.library.list(list)?.name {
+            Button("Remove from “\(name)”", systemImage: "minus.circle") {
+                app.library.remove(title.ref, fromList: list)
+            }
         }
         if app.library.continueItem(for: title.ref) != nil {
             Button("Remove from Continue Watching", systemImage: "xmark.circle") {
@@ -303,6 +312,7 @@ struct TitleMenuItems: View {
                 app.library.setWatched(!watched, title)
             }
         }
+        HideTitleButton(title: title)
         Divider()
         ShareLink(item: title.webURL) {
             Label("Share", systemImage: "square.and.arrow.up")
@@ -310,6 +320,40 @@ struct TitleMenuItems: View {
         Button("Copy Link", systemImage: "link") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(title.webURL.absoluteString, forType: .string)
+        }
+    }
+}
+
+/// Every list as a tick to put the title in or take it out, and a new list holding it.
+struct AddToListMenu: View {
+    let title: TitleSummary
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Menu("Add to List", systemImage: "text.badge.plus") {
+            ForEach(app.library.lists) { list in
+                Toggle(list.name, isOn: Binding {
+                    list.contains(title.ref)
+                } set: { _ in
+                    app.library.toggle(title, inList: list.id)
+                })
+            }
+            if !app.library.lists.isEmpty { Divider() }
+            Button("New List…") { app.listNaming = .new(title) }
+        }
+    }
+}
+
+/// Keeps a title off Home, the browse pages and their lists; it comes back from Settings → Library.
+struct HideTitleButton: View {
+    let title: TitleSummary
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if app.library.isHidden(title.ref) {
+            Button("Show While Browsing", systemImage: "eye") { app.library.unhide(title.ref) }
+        } else {
+            Button("Hide While Browsing", systemImage: "eye.slash") { app.library.hide(title) }
         }
     }
 }

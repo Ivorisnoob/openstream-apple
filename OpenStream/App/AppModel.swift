@@ -19,6 +19,8 @@ final class AppModel {
     var searchText = ""
     /// Bumped by Edit → Find (⌘F) to put the cursor in the toolbar's search field.
     var focusSearch = 0
+    /// The name sheet that's up, for a new list or a rename.
+    var listNaming: ListNaming?
 
     /// Home's and the browse pages' models belong to the window, so switching places never
     /// reloads them.
@@ -53,9 +55,30 @@ final class AppModel {
         if selection == item { paths[item] = [] } else { selection = item }
     }
 
+    /// Deleting the list on screen goes back to the Watchlist rather than to an empty page.
+    func deleteList(_ id: UUID) {
+        if selection == .userList(id) { selection = .watchlist }
+        paths[.userList(id)] = nil
+        library.deleteList(id)
+    }
+
     func saveState() {
         playback.saveProgress()
         library.flush()
+    }
+}
+
+/// What the list name sheet is for: a new list (holding the title it was made from, if any) or
+/// renaming one.
+enum ListNaming: Identifiable {
+    case new(TitleSummary?)
+    case rename(UserList)
+
+    var id: String {
+        switch self {
+        case .new(let title): "new-\(title?.ref.description ?? "")"
+        case .rename(let list): "rename-\(list.id)"
+        }
     }
 }
 

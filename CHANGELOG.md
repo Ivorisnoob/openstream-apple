@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Your own lists: make, rename and delete them in the sidebar (File → New List, ⌘N), and add titles with Add to List in any title's menu
+- Mark a whole season or every episode of a series as watched or unwatched
+- Hide titles you don't want to see while browsing; Settings → Library brings them back
+- Pause Watch History in Settings → Library
+
 ## 0.1 (November 2026)
 
 The first version of OpenStream for Mac.

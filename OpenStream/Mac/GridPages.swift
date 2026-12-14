@@ -32,10 +32,10 @@ struct TitleListView: View {
                 LoadFailedView(message: message) { Task { await loadMore() } }
             } else {
                 ScrollView {
-                    PosterGrid(items: titles.isEmpty ? TitleSummary.placeholders(18) : titles) { title in
+                    PosterGrid(items: titles.isEmpty ? TitleSummary.placeholders(18) : app.library.visible(titles)) { title in
                         TitleLink(title: title) { PosterCard(title: title, width: Layout.posterWidth, showsCaption: true) }
                             .onAppear {
-                                if title.id == titles.last?.id { Task { await loadMore() } }
+                                if title.id == app.library.visible(titles).last?.id { Task { await loadMore() } }
                             }
                     }
                     .loadingPlaceholder(titles.isEmpty)
