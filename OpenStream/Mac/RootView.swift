@@ -62,6 +62,7 @@ struct RootView: View {
         case .title(let title): TitleView(summary: title)
         case .person(let id, let name): PersonView(id: id, name: name)
         case .list(let list, let name): TitleListView(list: list, name: name)
+        case .service(let service): ServiceView(service: service)
         case .genre(let genre, let kind, _):
             TitleListView(list: .discover(kind, ["with_genres": String(genre.id), "sort_by": "popularity.desc",
                                                  "vote_count.gte": "50"]),

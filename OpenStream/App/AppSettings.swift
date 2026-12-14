@@ -28,6 +28,9 @@ final class AppSettings {
     /// The featured carousel moves on by itself (it never does with Reduce Motion on).
     var heroAdvances: Bool { didSet { save(heroAdvances, Keys.heroAdvances) } }
     var showsContinueOnHome: Bool { didSet { save(showsContinueOnHome, Keys.continueOnHome) } }
+    /// Home's rows in the viewer's order, by `BrowseModel.ShelfSpec.key`; empty is the default order.
+    var homeRows: [String] { didSet { save(homeRows, Keys.homeRows) } }
+    var hiddenHomeRows: [String] { didSet { save(hiddenHomeRows, Keys.hiddenHomeRows) } }
     /// Nothing watched is remembered: no positions, Continue Watching or history.
     var pausesHistory: Bool { didSet { save(pausesHistory, Keys.pausesHistory) } }
 
@@ -147,6 +150,8 @@ final class AppSettings {
         static let startPage = "openstream.startPage"
         static let heroAdvances = "openstream.home.heroAdvances"
         static let continueOnHome = "openstream.home.continueWatching"
+        static let homeRows = "openstream.home.rows"
+        static let hiddenHomeRows = "openstream.home.hiddenRows"
         static let pausesHistory = "openstream.library.pausesHistory"
         static let autoStart = "openstream.player.autoStart"
         static let resume = "openstream.player.resume"
@@ -172,6 +177,8 @@ final class AppSettings {
         startPage = StartPage(rawValue: defaults.string(forKey: Keys.startPage) ?? "") ?? .home
         heroAdvances = defaults.bool(forKey: Keys.heroAdvances)
         showsContinueOnHome = defaults.bool(forKey: Keys.continueOnHome)
+        homeRows = defaults.stringArray(forKey: Keys.homeRows) ?? []
+        hiddenHomeRows = defaults.stringArray(forKey: Keys.hiddenHomeRows) ?? []
         pausesHistory = defaults.bool(forKey: Keys.pausesHistory)
         startsAutomatically = defaults.bool(forKey: Keys.autoStart)
         resumesPlayback = defaults.bool(forKey: Keys.resume)
@@ -202,6 +209,8 @@ final class AppSettings {
         startPage = fresh.startPage
         heroAdvances = fresh.heroAdvances
         showsContinueOnHome = fresh.showsContinueOnHome
+        homeRows = fresh.homeRows
+        hiddenHomeRows = fresh.hiddenHomeRows
         pausesHistory = fresh.pausesHistory
         startsAutomatically = fresh.startsAutomatically
         resumesPlayback = fresh.resumesPlayback

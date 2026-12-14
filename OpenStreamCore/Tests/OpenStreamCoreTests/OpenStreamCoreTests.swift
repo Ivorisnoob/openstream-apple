@@ -543,3 +543,41 @@ struct UpcomingTests {
         #expect(Upcoming.film(film, window: Upcoming.window(calendar: calendar), calendar: calendar) == nil)
     }
 }
+
+@Suite("Home rows")
+struct HomeRowTests {
+    private func title(_ kind: MediaKind, _ id: Int) -> TitleSummary {
+        TitleSummary(ref: TitleRef(kind: kind, id: id), name: "\(kind) \(id)")
+    }
+
+    @Test func serviceListsAskForTheSubscriptionInTheRegion() {
+        let list = StreamingService.primeVideo.list(.movie, region: "IN")
+        #expect(list.path == "discover/movie")
+        #expect(list.query["watch_region"] == "IN")
+        #expect(list.query["with_watch_providers"] == "9|119")
+        #expect(list.query["with_watch_monetization_types"] == "flatrate")
+        #expect(list.query["vote_count.gte"] == "50")
+        #expect(StreamingService.netflix.list(.tv, region: "US").query["vote_count.gte"] == "30")
+    }
+
+    @Test func regionComesFromTheLocaleElseTheUS() {
+        #expect(StreamingService.region(Locale(identifier: "en_IN")) == "IN")
+        #expect(StreamingService.region(Locale(identifier: "en")) == "US")
+    }
+
+    @Test func filmsAndSeriesTakeTurns() {
+        let merged = StreamingService.merge([title(.movie, 1), title(.movie, 2), title(.movie, 3)],
+                                            [title(.tv, 1), title(.tv, 1)])
+        #expect(merged.map(\.ref) == [title(.movie, 1).ref, title(.tv, 1).ref, title(.movie, 2).ref, title(.movie, 3).ref])
+    }
+
+    @Test func orderKeepsTheViewersChoiceAndPlacesNewRows() {
+        let defaults = ["top", "movies", "shows", "service-netflix", "service-hbo"]
+        #expect(HomeRows.ordered([], defaults: defaults) == defaults)
+        // A row from a later version goes after the row it follows; a removed one leaves.
+        #expect(HomeRows.ordered(["shows", "top", "gone", "movies"], defaults: defaults)
+                == ["shows", "service-netflix", "service-hbo", "top", "movies"])
+        #expect(HomeRows.ordered(["service-hbo", "top"], defaults: defaults)
+                == ["service-hbo", "top", "movies", "shows", "service-netflix"])
+    }
+}
