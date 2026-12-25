@@ -163,7 +163,7 @@ public struct StreamSource: Identifiable, Hashable, Sendable {
     /// Played through the app's DASH-to-HLS gateway.
     public var isDASH: Bool { url.path.lowercased().hasSuffix(".mpd") || fileExtension == "mpd" }
 
-    /// "HLS", "MP4", "MKV": AVFoundation plays the first two; the rest are offered but may fail.
+    /// "HLS", "MP4", "MKV".
     public var container: String {
         if isHLS { return "HLS" }
         if isDASH { return "DASH" }
@@ -176,11 +176,16 @@ public struct StreamSource: Identifiable, Hashable, Sendable {
         return fileExtension
     }
 
-    /// AVFoundation can't open Matroska, AVI or WebM; such streams are listed last and never
-    /// picked automatically. DASH plays through the gateway.
+    /// AVFoundation can't open AVI or WebM, nor decode VC-1 (or AV1 without the newest chips);
+    /// such streams are listed last and never picked automatically. Matroska plays through
+    /// `MatroskaStream`, DASH through the gateway.
     public var isLikelyPlayable: Bool {
-        !["mkv", "avi", "webm", "ts"].contains(knownExtension ?? "")
+        !["avi", "webm", "ts"].contains(knownExtension ?? "") && !name.contains(/\b(VC-?1|AV1|XviD|DivX)\b/.ignoresCase())
     }
+
+    public var isHEVC: Bool { name.contains(/\b(HEVC|[xh]\.?265|10-?bit)\b/.ignoresCase()) }
+    /// Worth trying as Matroska: everything that isn't already known to be something else.
+    public var mayBeMatroska: Bool { !isHLS && !isDASH && !["mp4", "m4v", "mov"].contains(knownExtension ?? "") }
 
     /// How sure AVFoundation is to open it: HLS, then MP4-family files, then links that don't say.
     public var playabilityRank: Int {

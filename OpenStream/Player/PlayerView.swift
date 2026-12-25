@@ -1,4 +1,5 @@
 import AVKit
+import Network
 import OpenStreamCore
 import SwiftUI
 
@@ -11,6 +12,9 @@ struct PlayerView: View {
     @State private var pointerActive = false
     @State private var pointerIdle: Task<Void, Never>?
     @State private var inspectorTab: InspectorTab = .sources
+    @State private var film = FilmLight()
+    @State private var flash: Flash?
+    @State private var window = PlayerWindowControl()
 
     enum InspectorTab: String, CaseIterable, Identifiable {
         case sources = "Streams", episodes = "Episodes"
@@ -24,6 +28,14 @@ struct PlayerView: View {
             Color.black
             VideoSurface(player: playback.player)
                 .opacity(playback.phase == .playing ? 1 : 0)
+            if playback.phase == .playing, app.settings.showsFilmLight {
+                // The controls can reach into the bars, so the glow steps back for them.
+                GlowingBars(film: film)
+                    .opacity(pointerActive ? 0.25 : 1)
+                    .animation(.easeInOut(duration: 0.5), value: pointerActive)
+                    .task { await film.follow(playback.player) }
+                    .transition(.opacity)
+            }
             if playback.phase == .playing {
                 SubtitleText(raised: pointerActive)
                     .allowsHitTesting(false)
@@ -44,6 +56,9 @@ struct PlayerView: View {
                 .padding(.trailing, 28)
                 .padding(.bottom, 96)
         }
+        .overlay { FlashView(flash: flash) }
+        .background { PlayerKeys(window: window) { flash = Flash(symbol: $0, text: $1) } }
+        .background { WindowFinder { window.window = $0 } }
         .animation(.easeInOut(duration: 0.3), value: playback.phase)
         .onContinuousHover { phase in
             // AVKit shows its controls while the pointer moves and hides them about three
@@ -70,6 +85,17 @@ struct PlayerView: View {
                 SubtitleMenu()
             }
             ToolbarItem(placement: .primaryAction) {
+                QualityMenu()
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    window.toggleSmall()
+                } label: {
+                    Label(window.isSmall ? "Full-Size Window" : "Small Window on Top", systemImage: window.isSmall ? "pip.exit" : "pip.enter")
+                }
+                .help(window.isSmall ? "Back to the full-size window (P)" : "A small window that stays on top (P)")
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Menu {
                     SleepTimerItems(playback: playback)
                 } label: {
@@ -90,8 +116,11 @@ struct PlayerView: View {
         .navigationTitle(playback.title?.name ?? "OpenStream")
         .navigationSubtitle(playback.episodeLine ?? "")
         .preferredColorScheme(.dark)
-        .frame(minWidth: 640, minHeight: 360)
-        .onDisappear { playback.stop() }
+        .frame(minWidth: window.isSmall ? 320 : 640, minHeight: window.isSmall ? 180 : 360)
+        .onDisappear {
+            window.leaveSmall()
+            playback.stop()
+        }
     }
 }
 
@@ -177,29 +206,34 @@ private struct StatusOverlay: View {
                     .controlSize(.large)
             }
         default:
-            VStack(spacing: 10) {
+            WaitingNote(since: playback.startedAt)
+        }
+    }
+}
+
+/// Quiet for the first seconds, since most films start within them; then a word that it's still
+/// coming. Which source is doing what belongs in the inspector, not here.
+private struct WaitingNote: View {
+    let since: Date
+    @State private var isOffline = false
+
+    var body: some View {
+        TimelineView(.periodic(from: since, by: 1)) { context in
+            let waited = context.date.timeIntervalSince(since)
+            VStack(spacing: 14) {
                 ProgressView()
                     .controlSize(.large)
                     .tint(.white)
-                Text(progressText)
+                Text(isOffline ? "Waiting for your internet connection" : waited < 4 ? " "
+                    : waited < 15 ? "Getting it ready" : "Almost there. This one is taking a little longer.")
                     .font(.callout)
                     .foregroundStyle(.white.opacity(0.75))
                     .contentTransition(.opacity)
-                    .animation(.easeInOut, value: progressText)
+                    .animation(.easeInOut, value: Int(waited))
             }
         }
-    }
-
-    private var progressText: String {
-        switch playback.phase {
-        case .preparing: return "Getting ready…"
-        case .loading: return "Opening \(playback.current?.name ?? "stream")…"
-        default:
-            let total = playback.statuses.count
-            let done = playback.statuses.values.filter(\.isDone).count
-            if playback.isLookingFurther { return "Those streams didn't play. Asking more sources…" }
-            if playback.sources.isEmpty { return "Looking for streams… \(done) of \(total) sources checked" }
-            return "Found \(playback.sources.count) streams, picking the best…"
+        .task {
+            for await path in NWPathMonitor() { isOffline = path.status != .satisfied }
         }
     }
 }
@@ -328,6 +362,32 @@ private struct AudioMenu: View {
     }
 }
 
+/// The picture's size, and the way out of a stream that looks or sounds wrong.
+private struct QualityMenu: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let playback = app.playback
+        Menu {
+            Section("Quality") {
+                Toggle("Automatic", isOn: Binding { playback.chosenQuality == nil } set: { if $0 { playback.setQuality(nil) } })
+                ForEach(playback.qualities, id: \.self) { quality in
+                    Toggle(quality.label, isOn: Binding { playback.chosenQuality == quality } set: { if $0 { playback.setQuality(quality) } })
+                }
+            }
+            if let current = playback.current {
+                Section("Playing \(current.quality.label) from \(current.providerName)") {
+                    Button("Try Another Version") { playback.tryAnotherStream() }
+                }
+            }
+        } label: {
+            Label("Quality", systemImage: "sparkles.tv")
+        }
+        .disabled(playback.sources.isEmpty)
+        .help("Quality")
+    }
+}
+
 /// Subtitles: Off, then each language with its files, the playing stream's own first.
 private struct SubtitleMenu: View {
     @Environment(AppModel.self) private var app
@@ -337,8 +397,16 @@ private struct SubtitleMenu: View {
         let options = playback.subtitleOptions
         let languages = options.reduce(into: [String]()) { if !$0.contains($1.language) { $0.append($1.language) } }
         Menu {
-            Toggle("Off", isOn: Binding { playback.selectedSubtitle == nil } set: { if $0 { playback.selectSubtitle(nil) } })
-            if options.isEmpty {
+            Toggle("Off", isOn: Binding { playback.selectedSubtitle == nil && playback.selectedEmbeddedSubtitle == nil } set: { if $0 { playback.selectSubtitle(nil) } })
+            if !playback.embeddedSubtitles.isEmpty {
+                Section("In This Stream") {
+                    ForEach(playback.embeddedSubtitles, id: \.self) { track in
+                        Toggle(track.displayName, isOn: Binding { playback.selectedEmbeddedSubtitle == track } set: {
+                            if $0 { playback.selectEmbeddedSubtitle(track) }
+                        })
+                    }
+                }
+            } else if options.isEmpty {
                 Text(playback.isActive ? "Looking for subtitles…" : "No subtitles")
             }
             ForEach(languages, id: \.self) { language in
@@ -353,7 +421,7 @@ private struct SubtitleMenu: View {
                 }
             }
         } label: {
-            Label("Subtitles", systemImage: playback.selectedSubtitle == nil ? "captions.bubble" : "captions.bubble.fill")
+            Label("Subtitles", systemImage: playback.selectedSubtitle == nil && playback.selectedEmbeddedSubtitle == nil ? "captions.bubble" : "captions.bubble.fill")
         }
         .help(playback.subtitleError ?? (playback.isLoadingSubtitle ? "Loading subtitles…" : "Subtitles"))
     }

@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import ImageIO
 import OpenStreamCore
 import SwiftUI
@@ -42,6 +46,23 @@ final class ImagePipeline: Sendable {
     /// Fills the disk cache ahead of time (the hero carousel's next slides).
     func prefetch(_ url: URL) {
         Task.detached(priority: .utility) { [session] in _ = try? await session.data(from: url) }
+    }
+
+    /// Whether what can be seen of a picture with a clear background is almost all black.
+    static func isNearlyBlack(_ image: CGImage) -> Bool {
+        let width = 32, height = 12
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        pixels.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        var light = 0, cover = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            light += Int(max(pixels[i], pixels[i + 1], pixels[i + 2]))
+            cover += Int(pixels[i + 3])
+        }
+        return cover > 0 && Double(light) / Double(cover) < 0.15
     }
 
     func clear() {
@@ -100,6 +121,7 @@ struct Artwork: View {
     @State private var image: CGImage?
 
     private var pixels: CGFloat { width * scale }
+    private var isDarkLogo: Bool { kind == .logo && image.map(ImagePipeline.isNearlyBlack) == true }
     private var url: URL? { TMDBImage.url(path, kind: kind, pixels: pixels) }
 
     var body: some View {
@@ -109,8 +131,11 @@ struct Artwork: View {
             .fill(image == nil && kind != .logo ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear))
             .overlay {
                 if let image {
+                    // Logos lie on darkened pictures, where a black one would vanish.
                     Image(decorative: image, scale: scale)
+                        .renderingMode(isDarkLogo ? .template : .original)
                         .resizable()
+                        .foregroundStyle(.white)
                         .aspectRatio(contentMode: contentMode)
                         .transition(.opacity)
                 } else if let placeholderSymbol {

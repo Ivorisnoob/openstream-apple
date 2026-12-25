@@ -5,6 +5,7 @@ import SwiftUI
 struct BrowseView: View {
     let model: BrowseModel
     let name: String
+    @State private var lit: String?
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -14,7 +15,7 @@ struct BrowseView: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 36) {
-                        HeroCarousel(state: model.hero)
+                        HeroCarousel(state: model.hero, lit: $lit)
                         if model.style == .home, app.settings.showsContinueOnHome, !app.library.continueWatching.isEmpty {
                             ContinueWatchingShelf(items: app.library.continueWatching)
                         }
@@ -33,6 +34,7 @@ struct BrowseView: View {
                 .scrollEdgeEffectHidden(true, for: .top)
             }
         }
+        .filmLit(lit)
         .navigationTitle(name)
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -122,6 +124,8 @@ struct GenreStrip: View {
 /// Featured titles, one at a time, crossfading every few seconds while the pointer is away.
 struct HeroCarousel: View {
     let state: LoadState<[TitleSummary]>
+    /// The picture on screen, which lights the page.
+    @Binding var lit: String?
     @State private var index = 0
     @State private var hovering = false
     @State private var width: CGFloat = 900
@@ -138,11 +142,13 @@ struct HeroCarousel: View {
                     .overlay(alignment: .bottomLeading) {
                         HeroInfo(title: TitleSummary.placeholders(1)[0])
                             .redacted(reason: .placeholder)
+                            .padding(.horizontal, Layout.gutter)
+                            .padding(.bottom, 56)
                     }
             } else {
                 ForEach(Array(titles.enumerated()), id: \.element.id) { offset, title in
                     if offset == index {
-                        HeroSlide(title: title, width: width)
+                        HeroSlide(title: title, size: CGSize(width: width, height: height))
                             .transition(.opacity)
                     }
                 }
@@ -176,6 +182,7 @@ struct HeroCarousel: View {
             if index >= count { index = 0 }
         }
         .environment(\.colorScheme, .dark)
+        .onChange(of: titles.indices.contains(index) ? titles[index].backdropPath : nil, initial: true) { _, path in lit = path }
         .task(id: "\(titles.count)-\(hovering)-\(app.settings.heroAdvances)") {
             guard titles.count > 1, !hovering, !reduceMotion, app.settings.heroAdvances else { return }
             while !Task.isCancelled {
@@ -222,31 +229,23 @@ struct HeroCarousel: View {
 
 private struct HeroSlide: View {
     let title: TitleSummary
-    let width: CGFloat
+    let size: CGSize
     @Environment(AppModel.self) private var app
     @State private var details: TitleDetails?
 
     var body: some View {
-        NavigationLink(value: Route.title(title)) {
-            Artwork(path: title.backdropPath, kind: .backdrop, width: width)
-                .overlay {
-                    // Darker towards the text, so it reads over any picture.
-                    LinearGradient(colors: [.black.opacity(0.85), .black.opacity(0.35), .clear],
-                                   startPoint: .bottomLeading, endPoint: .center)
-                    LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .bottom, endPoint: .center)
-                }
-        }
-        .buttonStyle(.plain)
-        .overlay(alignment: .bottomLeading) {
+        DepthHero(title: title, details: details, path: title.backdropPath, size: size, bottomPadding: 56) {
             HeroInfo(title: title, details: details)
         }
+        .onTapGesture { app.open(.title(title)) }
+        .accessibilityAction(named: "Details") { app.open(.title(title)) }
         .task(id: title.ref) {
             details = try? await app.tmdb.details(title.ref)
         }
     }
 }
 
-/// The title's logo (or name), what it is, and its buttons.
+/// What the title is, and its buttons; its logo is part of the picture (`DepthHero`).
 struct HeroInfo: View {
     let title: TitleSummary
     var details: TitleDetails?
@@ -254,7 +253,6 @@ struct HeroInfo: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            TitleLogo(title: title, details: details, maxWidth: 420, maxHeight: 130)
             Text(metadata)
                 .font(.callout.weight(.medium))
                 .foregroundStyle(.white.opacity(0.75))
@@ -278,8 +276,6 @@ struct HeroInfo: View {
             }
             .padding(.top, 4)
         }
-        .padding(.horizontal, Layout.gutter)
-        .padding(.bottom, 56)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

@@ -19,7 +19,9 @@ public enum TMDBImage {
 
     /// The rendition at least `pixels` wide, or the original when none is.
     public static func url(_ path: String?, kind: Kind, pixels: CGFloat) -> URL? {
-        guard let path, !path.isEmpty else { return nil }
+        guard var path, !path.isEmpty else { return nil }
+        // Many logos are SVGs, which ImageIO can't read; TMDB has each as a PNG under the same name.
+        if path.hasSuffix(".svg") { path = path.dropLast(4) + ".png" }
         let size = kind.widths.first { CGFloat($0) >= pixels }.map { "w\($0)" } ?? "original"
         return URL(string: "https://image.tmdb.org/t/p/\(size)\(path)")
     }

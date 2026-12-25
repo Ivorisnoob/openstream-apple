@@ -1,14 +1,37 @@
 import AVFoundation
 import Foundation
 import OpenStreamCore
+import Synchronization
 
 /// The AVURLAsset for a stream: its headers and cookies attached, and DASH turned into HLS.
 nonisolated enum StreamAssets {
-    static func asset(for source: StreamSource) async throws -> AVURLAsset {
+    /// `languages` are the spoken languages wanted, best first.
+    static func asset(for source: StreamSource, languages: [String] = []) async throws -> AVURLAsset {
+        if source.mayBeMatroska {
+            do {
+                let stream = try await opened.stream(source, languages: languages)
+                return AVURLAsset(url: try await MatroskaServer.shared.serve(stream))
+            } catch MatroskaError.notMatroska {
+                // A plain MP4 whose link doesn't say so, most often.
+            }
+        }
         if source.isDASH { return try await DashGateway.shared.asset(for: source) }
         if source.isHLS, let repaired = await DashGateway.shared.repairedAsset(for: source) { return repaired }
         return AVURLAsset(url: source.url, options: options(for: source.headers, url: source.url))
     }
+
+    private static let opened = OpenedFiles()
+
+    /// Reads a file's start, index and first part ahead of Play.
+    static func prepare(_ source: StreamSource, languages: [String]) async {
+        if source.mayBeMatroska { _ = try? await opened.stream(source, languages: languages) }
+    }
+
+    static func forget(_ source: StreamSource) { Task { await opened.forget(source) } }
+
+    /// The spoken languages an opened file can really play; nil when it isn't known.
+    static func languages(of source: StreamSource) -> [String]? { known.withLock { $0[source.url] } }
+    fileprivate static let known = Mutex<[URL: [String]]>([:])
 
     /// Headers go in `AVURLAssetHTTPHeaderFieldsKey` (not public, but long relied on), the user
     /// agent in its own key, and cookies as real cookies so CDNs that check them get them.
@@ -36,6 +59,29 @@ nonisolated enum StreamAssets {
             return HTTPCookie(properties: [.name: parts[0], .value: parts[1], .domain: domain, .path: "/", .secure: "TRUE"])
         }
     }
+}
+
+/// Matroska files opened lately. Links stop working after a while, so none is kept for long.
+private actor OpenedFiles {
+    private var files: [URL: (task: Task<MatroskaStream, any Error>, at: Date)] = [:]
+
+    func stream(_ source: StreamSource, languages: [String]) async throws -> MatroskaStream {
+        files = files.filter { Date.now.timeIntervalSince($0.value.at) < 600 }
+        if let file = files[source.url] { return try await file.task.value }
+        while files.count >= 3, let oldest = files.min(by: { $0.value.at < $1.value.at }) { files[oldest.key] = nil }
+        let task = Task { try await MatroskaStream.open(source, preferred: languages) }
+        files[source.url] = (task, .now)
+        do {
+            let stream = try await task.value
+            StreamAssets.known.withLock { $0[source.url] = stream.languages }
+            return stream
+        } catch {
+            files[source.url] = nil
+            throw error
+        }
+    }
+
+    func forget(_ source: StreamSource) { files[source.url] = nil }
 }
 
 /// Plays DASH by describing it as HLS. The manifest is fetched and rewritten here; AVPlayer asks

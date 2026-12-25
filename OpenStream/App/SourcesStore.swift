@@ -38,6 +38,7 @@ final class SourcesStore {
         static let enabledSeen = "openstream.sources.seen"
         static let refreshed = "openstream.sources.refreshedAt"
         static let health = "openstream.sources.health"
+        static let defaultsVersion = "openstream.sources.defaultsVersion"
     }
 
     init(folder: URL) {
@@ -60,7 +61,7 @@ final class SourcesStore {
     /// Supported entries in the viewer's order; unsupported engines (the anime sites) after them.
     var entries: [Catalog.Entry] {
         let position = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
-        return catalog.extensions.sorted {
+        return catalog.extensions.filter { !$0.isRetired }.sorted {
             if $0.isSupported != $1.isSupported { return $0.isSupported }
             return (position[$0.id] ?? .max, $0.engine.priority ?? .max) < (position[$1.id] ?? .max, $1.engine.priority ?? .max)
         }
@@ -147,14 +148,19 @@ final class SourcesStore {
         rebuild()
     }
 
-    /// Entries seen for the first time start on or off as the catalog says, except Stremio
-    /// add-ons, which start on here: the Mac can't run every engine Android can, and the add-ons
-    /// are what most often has a stream AVFoundation plays.
+    /// Entries seen for the first time start on or off as on Windows (`Catalog.Entry.startsOn`).
     private func adoptNewEntries() {
+        // 0.2 changed which sources start on and their order; earlier choices were about sources
+        // that have since closed, so everyone starts from the new defaults once.
+        if defaults.integer(forKey: Keys.defaultsVersion) < 2 {
+            defaults.set(2, forKey: Keys.defaultsVersion)
+            for key in [Keys.enabledSeen, Keys.disabled, Keys.order, Keys.health] { defaults.removeObject(forKey: key) }
+            (order, disabled, health) = ([], [], [:])
+        }
         var seen = Set(defaults.stringArray(forKey: Keys.enabledSeen) ?? [])
         for entry in catalog.extensions where !seen.contains(entry.id) {
             seen.insert(entry.id)
-            if entry.installedByDefault == false, entry.engine.type != "stremio" { disabled.insert(entry.id) }
+            if !entry.startsOn { disabled.insert(entry.id) }
         }
         defaults.set(Array(seen), forKey: Keys.enabledSeen)
         defaults.set(Array(disabled), forKey: Keys.disabled)

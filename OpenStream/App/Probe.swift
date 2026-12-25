@@ -1,4 +1,5 @@
 #if DEBUG
+import AppKit
 import AVFoundation
 import Foundation
 import OpenStreamCore
@@ -17,6 +18,20 @@ enum Probe {
             await run(spec)
             exit(0)
         }
+    }
+
+    /// `OPENSTREAM_OPEN=movie:27205` opens a title's page, and `OPENSTREAM_OPEN=play:movie:27205`
+    /// plays it, to look at a screen without clicking through to it.
+    static func openIfAsked(_ app: AppModel) async {
+        guard let spec = ProcessInfo.processInfo.environment["OPENSTREAM_OPEN"] else { return }
+        var parts = spec.split(separator: ":").map(String.init)
+        let plays = parts.first == "play"
+        if plays { parts.removeFirst() }
+        guard parts.count == 2, let kind = MediaKind(rawValue: parts[0]), let id = Int(parts[1]),
+              let details = try? await app.tmdb.details(TitleRef(kind: kind, id: id)) else { return }
+        // A page's dark look, without changing the viewer's own setting.
+        if ProcessInfo.processInfo.environment["OPENSTREAM_DARK"] != nil { NSApp.appearance = NSAppearance(named: .darkAqua) }
+        if plays { app.playback.player.isMuted = true; app.playback.play(details.summary, details: details) } else { app.open(.title(details.summary)) }
     }
 
     private static func log(_ text: String) {

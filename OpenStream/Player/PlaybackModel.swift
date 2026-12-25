@@ -36,6 +36,8 @@ final class PlaybackModel {
     private(set) var countdown: Int?
     /// Bumped to ask the app to bring the player window forward.
     private(set) var windowRequests = 0
+    /// When this film or episode was asked for.
+    private(set) var startedAt = Date.now
     /// The picture is waiting for data: after a seek, or a slow stream.
     private(set) var isBuffering = false
     private(set) var bufferingSince: Date?
@@ -52,6 +54,9 @@ final class PlaybackModel {
     /// The playing stream's own audio tracks, when it has a choice of them.
     private(set) var audioTracks: [AVMediaSelectionOption] = []
     private(set) var selectedAudioTrack: AVMediaSelectionOption?
+    /// Subtitles inside the playing file: made for it, so always in time with it.
+    private(set) var embeddedSubtitles: [AVMediaSelectionOption] = []
+    private(set) var selectedEmbeddedSubtitle: AVMediaSelectionOption?
 
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored private let tmdb: TMDB
@@ -82,7 +87,16 @@ final class PlaybackModel {
     @ObservationIgnored private var skipTimes: [SkipSegment] = []
     @ObservationIgnored private var skipTask: Task<Void, Never>?
     @ObservationIgnored private var autoSkipped: Set<SkipSegment.Kind> = []
-    /// Search Again asks every source, not the one remembered for this title.
+    @ObservationIgnored let search = SearchHub()
+    @ObservationIgnored private var warmTask: Task<Void, Never>?
+    @ObservationIgnored private var searchStarted = Date.now
+    /// Times the playing stream was opened again after losing its connection.
+    @ObservationIgnored private var retries = 0
+    @ObservationIgnored private var warmedNext = false
+    /// The viewer turned subtitles off or picked some for this film, so nothing picks for them.
+    @ObservationIgnored private var choseSubtitles = false
+    @ObservationIgnored private var legibleGroup: AVMediaSelectionGroup?
+    /// Search Again asks the resting sources too.
     @ObservationIgnored private var searchesEverywhere = false
     /// Seconds the current stream has really played, by the clock (time observers also fire on
     /// seeks and rate changes, so they can't be counted); at 5 its source is remembered.
@@ -145,6 +159,8 @@ final class PlaybackModel {
         countdownTask?.cancel()
         lookedFurther = false
         isLookingFurther = false
+        pickTask?.cancel()
+        pickTask = nil
         skipTask?.cancel()
         skipTimes = []
         activeSkip = nil
@@ -156,6 +172,12 @@ final class PlaybackModel {
         subtitleError = nil
         cues = []
         cueText = nil
+        chosenQuality = nil
+        lastSubtitle = (nil, nil)
+        choseSubtitles = false
+        warmedNext = false
+        retries = 0
+        startedAt = .now
         self.title = title
         self.details = details?.ref == title.ref ? details : nil
         self.episode = nil
@@ -182,10 +204,7 @@ final class PlaybackModel {
                     try await chooseEpisode(details: details, season: season, episode: episode, episodes: episodes)
                 }
                 guard !Task.isCancelled else { return }
-                let identity = MediaIdentity(ref: title.ref, imdbID: details.imdbID, title: details.summary.name,
-                                             originalTitle: details.originalName, year: details.summary.year,
-                                             season: self.episode?.season ?? 1, episode: self.episode?.number ?? 1,
-                                             airDate: self.episode?.airDate)
+                let identity = Self.identity(details, episode: self.episode)
                 self.identity = identity
                 Log.playback.notice("Start \(identity.key, privacy: .public) \(details.summary.name, privacy: .public)")
                 pendingSeek = app?.settings.resumesPlayback == false ? nil
@@ -228,95 +247,119 @@ final class PlaybackModel {
             phase = .failed("No sources are on. Turn some on in Sources.")
             return
         }
-        if let cached = await finder.cached(identity) {
-            // Another episode may have been picked while the cache answered.
-            guard !Task.isCancelled else { return }
-            for provider in finder.providers { statuses[provider.id] = .nothing }
-            for source in cached { statuses[source.providerID] = .found(cached.filter { $0.providerID == source.providerID }.count) }
-            sources = rank(cached)
-            pickBest()
-            return
-        }
         let everywhere = searchesEverywhere
         searchesEverywhere = false
-        if !everywhere, let remembered = app?.workingSources.provider(for: identity.ref),
-           finder.providers.contains(where: { $0.id == remembered }),
-           await tryRemembered(remembered, finder: finder, identity: identity) {
-            return
-        }
         phase = .searching
         searching = true
-        let resting = app?.sources.resting ?? []
+        searchStarted = search.started(identity) ?? .now
+        let resting = everywhere ? [] : app?.sources.resting ?? []
         if !resting.isEmpty { Log.playback.info("Resting: \(resting.sorted().joined(separator: ", "), privacy: .public)") }
-        for await update in finder.search(identity, skipping: everywhere ? [] : resting) {
-            app?.sources.record(update.providerID, update.status)
+        // The title page may have begun this search already; then its answers are waiting.
+        for await update in search.updates(identity, finder: finder, skipping: resting) {
             guard !Task.isCancelled else { break }
+            app?.sources.record(update.providerID, update.status)
             statuses[update.providerID] = update.status
             if case .failed(let message) = update.status {
                 Log.playback.info("Source \(update.providerID, privacy: .public) failed: \(message, privacy: .public)")
             }
-            guard !update.sources.isEmpty else { continue }
-            Log.playback.notice("Source \(update.providerID, privacy: .public) found \(update.sources.count) streams")
-            sources = rank(sources + update.sources)
-            refreshSubtitleOptions()
+            if !update.sources.isEmpty {
+                Log.playback.notice("Source \(update.providerID, privacy: .public) found \(update.sources.count) streams")
+                sources = rank(sources + update.sources)
+                refreshSubtitleOptions()
+            }
             schedulePick()
         }
-        searching = false
         guard !Task.isCancelled else { return }
+        searching = false
         if current == nil {
             pickTask?.cancel()
+            pickTask = nil
             pickBest()
         }
     }
 
-    /// Asks the source that last played this title, alone, for up to ten seconds. With streams,
-    /// playback starts at once and every other source is marked skipped, so they're asked only if
-    /// those streams fail. Without, the source is forgotten for this title and the full search runs.
-    private func tryRemembered(_ id: String, finder: StreamFinder, identity: MediaIdentity) async -> Bool {
-        phase = .searching
-        searching = true
-        for provider in finder.providers { statuses[provider.id] = provider.id == id ? .searching : .waiting }
-        Log.playback.notice("Asking \(id, privacy: .public) first: it played this title last time")
-        let attempt = Task { @MainActor in
+    /// Asked first for this title: the source that last played it, else Windows' choice.
+    private var firstSource: String {
+        title.flatMap { app?.workingSources.provider(for: $0.ref) } ?? StreamFinder.firstSource(isAnime: isAnime)
+    }
+
+    /// Animation from Japan, China or Korea; a cartoon from anywhere else is an ordinary film to
+    /// the sources.
+    var isAnime: Bool { details.map(Self.isAnime) ?? false }
+
+    static func isAnime(_ details: TitleDetails) -> Bool {
+        details.genres.contains { $0.id == 16 } && ["ja", "zh", "cn", "ko"].contains(details.summary.originalLanguage ?? "ja")
+    }
+
+    private var wantedLanguage: String? { app?.settings.audioLanguage(isAnime: isAnime) }
+
+    /// Begins looking before Play is pressed, and opens the likely pick, so the picture is there
+    /// almost at once. Web players aren't loaded for this.
+    func warm(_ details: TitleDetails, episode: Episode?) {
+        guard let app, app.settings.startsAutomatically, !app.sources.finder.providers.isEmpty else { return }
+        let identity = Self.identity(details, episode: episode)
+        guard !search.isWarm(identity) else { return }
+        let updates = search.updates(identity, finder: app.sources.finder, skipping: app.sources.resting, holdingFallback: true)
+        let anime = Self.isAnime(details)
+        let first = app.workingSources.provider(for: details.ref) ?? StreamFinder.firstSource(isAnime: anime)
+        let language = app.settings.audioLanguage(isAnime: anime)
+        warmTask?.cancel()
+        warmTask = Task {
             var found: [StreamSource] = []
-            for await update in finder.search(identity, only: [id]) {
-                self.app?.sources.record(update.providerID, update.status)
-                self.statuses[update.providerID] = update.status
-                found += update.sources
-            }
-            return found
+            for await update in updates { found += update.sources }
+            guard !Task.isCancelled,
+                  let best = StreamFinder.rank(found, order: app.sources.rankingOrder, maxQuality: app.settings.streamQualityCap,
+                                               language: language, first: first).first, best.isLikelyPlayable
+            else { return }
+            await StreamAssets.prepare(best, languages: [language].compactMap { $0 })
         }
-        let timer = Task {
-            try? await Task.sleep(for: .seconds(10))
-            attempt.cancel()
-        }
-        let found = await attempt.value
-        timer.cancel()
-        searching = false
-        guard !Task.isCancelled else { return true }
-        guard !found.isEmpty else {
-            Log.playback.notice("\(id, privacy: .public) had nothing this time")
-            app?.workingSources.forget(identity.ref)
-            return false
-        }
-        for provider in finder.providers where provider.id != id { statuses[provider.id] = .skipped }
-        sources = rank(found)
-        refreshSubtitleOptions()
-        pickBest()
-        return true
+    }
+
+    private static func identity(_ details: TitleDetails, episode: Episode?) -> MediaIdentity {
+        MediaIdentity(ref: details.ref, imdbID: details.imdbID, title: details.summary.name, originalTitle: details.originalName,
+                      year: details.summary.year, season: episode?.season ?? 1, episode: episode?.number ?? 1, airDate: episode?.airDate)
+    }
+
+    // MARK: Quality
+
+    /// The picture sizes on offer, tallest first.
+    var qualities: [StreamQuality] {
+        Set(sources.filter { $0.isLikelyPlayable && !failedSources.contains($0.id) }.map(\.quality)).subtracting([.unknown]).sorted(by: >)
+    }
+
+    /// The size the viewer asked for in this film; nil lets the app choose.
+    private(set) var chosenQuality: StreamQuality?
+
+    func setQuality(_ quality: StreamQuality?) {
+        chosenQuality = quality
+        let usable = sources.filter { $0.isLikelyPlayable && !failedSources.contains($0.id) }
+        guard let next = quality.map({ wanted in usable.filter { $0.quality == wanted } })?.first ?? rank(usable).first,
+              next.id != current?.id else { return }
+        choose(next)
     }
 
     private func rank(_ sources: [StreamSource]) -> [StreamSource] {
         StreamFinder.rank(sources, order: app?.sources.rankingOrder ?? [],
-                          audio: app?.settings.audioPreference.streamAudio, maxQuality: app?.settings.streamQualityCap,
-                          language: app?.settings.audioLanguage)
+                          maxQuality: app?.settings.streamQualityCap, language: wantedLanguage, first: firstSource)
     }
 
-    /// The first stream found waits a moment for better ones from slower sources.
+    /// Nothing beats the preferred source, so its answer is played at once. While it's still
+    /// looking it gets eight seconds from the start; after that, the first stream found waits a
+    /// moment for better ones.
     private func schedulePick() {
-        guard current == nil, pickTask == nil, app?.settings.startsAutomatically != false else { return }
+        guard current == nil, !sources.isEmpty, app?.settings.startsAutomatically != false else { return }
+        let first = firstSource, cap = app?.settings.streamQualityCap
+        if sources.contains(where: { $0.providerID == first && $0.isLikelyPlayable && (cap == nil || $0.quality <= cap!) }) {
+            pickTask?.cancel()
+            pickTask = nil
+            pickBest()
+            return
+        }
+        guard pickTask == nil else { return }
+        let isAsked = statuses[first].map { !$0.isDone } ?? false
+        let wait = isAsked ? max(2, 8 - Date.now.timeIntervalSince(searchStarted)) : 2
         pickTask = Task {
-            try? await Task.sleep(for: .seconds(2.5))
+            try? await Task.sleep(for: .seconds(wait))
             pickTask = nil
             guard !Task.isCancelled, current == nil else { return }
             pickBest()
@@ -336,7 +379,7 @@ final class PlaybackModel {
             lookFurther(identity)
         } else {
             Log.playback.error("Nothing playable: \(self.sources.count) streams, \(self.failedSources.count) failed")
-            phase = .failed(sources.isEmpty ? noStreams : "None of the streams found would play. Try another from the list.")
+            phase = .failed(sources.isEmpty ? noStreams : "This isn't playing right now. Try again in a little while.")
         }
     }
 
@@ -374,7 +417,7 @@ final class PlaybackModel {
     }
 
     private var noStreams: String {
-        "No source has this \(episode == nil ? "film" : "episode") right now."
+        "This isn't available to watch yet. New releases can take a few days."
     }
 
     /// Plays a stream, keeping the viewer's place when switching between streams.
@@ -387,6 +430,7 @@ final class PlaybackModel {
         finishedThisItem = false
 
         hardErrors = 0
+        retries = 0
         playedSeconds = 0
         lastPlayingTick = nil
         rememberedThisStream = false
@@ -404,7 +448,7 @@ final class PlaybackModel {
         Task {
             let asset: AVURLAsset
             do {
-                asset = try await StreamAssets.asset(for: source)
+                asset = try await StreamAssets.asset(for: source, languages: [wantedLanguage].compactMap { $0 })
             } catch {
                 guard current?.id == source.id else { return }
                 Log.playback.error("Couldn't open \(source.container, privacy: .public) from \(source.providerID, privacy: .public): \(error.localizedDescription, privacy: .public)")
@@ -412,6 +456,11 @@ final class PlaybackModel {
                 return
             }
             guard current?.id == source.id else { return }
+            if lacksItsLanguage(source) {
+                Log.playback.notice("\(source.providerID, privacy: .public) has the wanted language only in a format that can't be played")
+                sourceFailed(source)
+                return
+            }
             attach(asset, source: source)
         }
     }
@@ -433,14 +482,34 @@ final class PlaybackModel {
         player.play()
     }
 
+    /// A file can promise English and hold it only as DTS, which Apple's devices don't decode.
+    /// Then another stream in that language comes first, when there is one.
+    private func lacksItsLanguage(_ source: StreamSource) -> Bool {
+        guard let wanted = wantedLanguage, source.audioLanguages.contains(wanted), let real = StreamAssets.languages(of: source),
+              !real.isEmpty, !real.contains(wanted), !real.contains("und") else { return false }
+        return sources.contains { $0.id != source.id && $0.isLikelyPlayable && !failedSources.contains($0.id) && $0.audioLanguages.contains(wanted) }
+    }
+
+    /// A film that was already playing most likely lost its connection for a moment, so the same
+    /// stream is opened again, twice at most, before another takes over.
+    private func dropped(_ source: StreamSource) {
+        guard current?.id == source.id else { return }
+        guard playedSeconds >= 5, retries < 2 else { return sourceFailed(source) }
+        retries += 1
+        Log.playback.notice("Reopening \(source.providerID, privacy: .public) after a drop")
+        let count = retries
+        choose(source)
+        retries = count
+    }
+
     private func sourceFailed(_ source: StreamSource) {
         guard current?.id == source.id else { return }
+        StreamAssets.forget(source)
         Log.playback.error("Stream failed: \(source.providerID, privacy: .public) \(source.url.host() ?? "", privacy: .public) \(self.player.currentItem?.error?.localizedDescription ?? "", privacy: .public)")
         // A stream that drops mid-film hands its place to the next one.
         let seconds = player.currentItem.map { CMTimeGetSeconds($0.currentTime()) } ?? 0
         if seconds.isFinite, seconds > 5 { pendingSeek = seconds }
         failedSources.insert(source.id)
-        if let identity { Task { await app?.sources.finder.forget(identity) } }
         current = nil
         tearDownItem()
         pickBest()
@@ -448,7 +517,7 @@ final class PlaybackModel {
 
     func searchAgain() {
         guard let title else { return }
-        if let identity { Task { await app?.sources.finder.forget(identity) } }
+        if let identity { search.forget(identity) }
         searchesEverywhere = true
         start(title, details: details, season: episode?.season, episode: episode?.number, episodes: seasonEpisodes)
     }
@@ -493,6 +562,11 @@ final class PlaybackModel {
         let inCredits = active?.kind == .credits
         let nearEnd = nextEpisode != nil && (inCredits || remaining < max(45, duration * 0.03))
         if nearEnd != showsUpNext { showsUpNext = nearEnd }
+        // The next episode is looked for while this one's last minutes play.
+        if !warmedNext, remaining < 240, let details, let nextEpisode {
+            warmedNext = true
+            warm(details, episode: nextEpisode)
+        }
         if !finishedThisItem, seconds / duration >= Library.finishedFraction {
             finishedThisItem = true
             markFinished()
@@ -604,6 +678,9 @@ final class PlaybackModel {
         audioTracks = []
         selectedAudioTrack = nil
         audibleGroup = nil
+        legibleGroup = nil
+        embeddedSubtitles = []
+        selectedEmbeddedSubtitle = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
     }
@@ -626,6 +703,37 @@ final class PlaybackModel {
             Log.playback.info("Waiting for data: \(reason?.rawValue ?? "", privacy: .public)")
         }
     }
+
+    /// Moves by some seconds, never past either end.
+    func jump(_ seconds: Double) {
+        guard let item = player.currentItem else { return }
+        let end = item.duration.seconds, target = max(0, item.currentTime().seconds + seconds)
+        player.seek(to: CMTime(seconds: end.isFinite ? min(target, end - 1) : target, preferredTimescale: 600))
+    }
+
+    /// Subtitles off, or back to what was showing before; the first in the viewer's language if nothing was.
+    func toggleSubtitles() -> Bool {
+        if let shown = selectedEmbeddedSubtitle {
+            lastSubtitle = (nil, shown)
+            selectSubtitle(nil)
+            return false
+        }
+        if let shown = selectedSubtitle {
+            lastSubtitle = (shown, nil)
+            selectSubtitle(nil)
+            return false
+        }
+        let language = app?.settings.audioLanguage ?? "en"
+        if let inside = lastSubtitle.inside ?? embeddedSubtitles.first(where: { Self.language(of: $0) == language }), embeddedSubtitles.contains(inside) {
+            selectEmbeddedSubtitle(inside)
+            return true
+        }
+        guard let option = lastSubtitle.file ?? subtitleOptions.first else { return false }
+        selectSubtitle(option)
+        return true
+    }
+
+    @ObservationIgnored private var lastSubtitle: (file: SubtitleOption?, inside: AVMediaSelectionOption?) = (nil, nil)
 
     /// The next stream, at the same spot: from the "slow" prompt.
     func tryAnotherStream() {
@@ -657,7 +765,6 @@ final class PlaybackModel {
 
     /// AniSkip's times, for anime only: the episode is mapped to its MyAnimeList entry first.
     private func loadSkipTimes(_ identity: MediaIdentity, details: TitleDetails) {
-        let isAnime = details.summary.originalLanguage == "ja" && details.genres.contains { $0.id == 16 }
         guard isAnime else { return }
         skipTask = Task {
             guard let ref = await AnimeEpisodeMapper.shared.map(identity), let malID = ref.malID else { return }
@@ -688,11 +795,12 @@ final class PlaybackModel {
             audioTracks = group.options
             selectedAudioTrack = item.currentMediaSelection.selectedMediaOption(in: group)
             Log.playback.info("Audio tracks: \(group.options.map(\.displayName).joined(separator: ", "), privacy: .public)")
-            if let language = app?.settings.audioLanguage, Self.language(of: selectedAudioTrack) != language,
+            if let language = wantedLanguage, Self.language(of: selectedAudioTrack) != language,
                let match = group.options.first(where: { Self.language(of: $0) == language }) {
                 item.select(match, in: group)
                 selectedAudioTrack = match
             }
+            await loadEmbeddedSubtitles(item, source: source)
         }
     }
 
@@ -748,12 +856,13 @@ final class PlaybackModel {
         guard let item = player.currentItem, let group = audibleGroup else { return }
         item.select(option, in: group)
         selectedAudioTrack = option
-        if let language = Self.language(of: option) { app?.settings.audioLanguage = language }
+        if let language = Self.language(of: option) { app?.settings.rememberAudio(language, isAnime: isAnime) }
+        autoSelectSubtitle()
     }
 
     /// Another stream in that language, at the same spot; the language is remembered.
     func playLanguage(_ language: String, from source: StreamSource) {
-        app?.settings.audioLanguage = language
+        app?.settings.rememberAudio(language, isAnime: isAnime)
         Log.playback.notice("Switching to \(language, privacy: .public) from \(source.providerID, privacy: .public)")
         choose(source)
     }
@@ -790,15 +899,50 @@ final class PlaybackModel {
 
     /// Subtitles come back on in the language last chosen.
     private func autoSelectSubtitle() {
-        guard selectedSubtitle == nil, !isLoadingSubtitle, let settings = app?.settings, let language = settings.subtitleLanguage
+        guard selectedSubtitle == nil, selectedEmbeddedSubtitle == nil, !isLoadingSubtitle, !choseSubtitles,
+              phase == .playing, let settings = app?.settings, let language = settings.subtitleLanguage ?? foreignSoundLanguage
         else { return }
+        if let inside = embeddedSubtitles.first(where: { Self.language(of: $0) == language && !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) }) {
+            show(inside)
+            return
+        }
         let matching = subtitleOptions.filter { ($0.languageCode ?? $0.language) == language }
         guard let option = matching.first(where: { $0.isHearingImpaired == settings.prefersSDH }) ?? matching.first else { return }
         load(option)
     }
 
+    /// With subtitles off, they still come on when the sound is in a language the viewer didn't ask for.
+    private var foreignSoundLanguage: String? {
+        guard let wanted = app?.settings.audioLanguage, let spoken = currentLanguages.first.map({ Self.language(of: selectedAudioTrack) ?? $0 }),
+              spoken != "und", spoken != wanted else { return nil }
+        return wanted
+    }
+
+    private func loadEmbeddedSubtitles(_ item: AVPlayerItem, source: StreamSource) async {
+        let group = try? await item.asset.loadMediaSelectionGroup(for: .legible)
+        guard current?.id == source.id, player.currentItem === item else { return }
+        legibleGroup = group
+        embeddedSubtitles = group?.options ?? []
+        autoSelectSubtitle()
+    }
+
+    private func show(_ option: AVMediaSelectionOption?) {
+        guard let item = player.currentItem, let group = legibleGroup else { return }
+        item.select(option, in: group)
+        selectedEmbeddedSubtitle = option
+    }
+
+    /// Subtitles from inside the file; the system draws them, in Picture in Picture too.
+    func selectEmbeddedSubtitle(_ option: AVMediaSelectionOption) {
+        selectSubtitle(nil)
+        show(option)
+        if let language = Self.language(of: option) { app?.settings.subtitleLanguage = language }
+    }
+
     /// The viewer's pick; nil turns subtitles off, and both are remembered for next time.
     func selectSubtitle(_ option: SubtitleOption?) {
+        choseSubtitles = true
+        show(nil)
         app?.settings.subtitleLanguage = option.map { $0.languageCode ?? $0.language }
         guard let option else {
             subtitleTask?.cancel()
@@ -874,6 +1018,7 @@ final class PlaybackModel {
                     }
                     model.phase = .playing
                     model.player.play()
+                    model.autoSelectSubtitle()
                 case .failed:
                     model.sourceFailed(source)
                 default:
@@ -913,7 +1058,7 @@ final class PlaybackModel {
 
     private nonisolated static func failedMidway(_ model: PlaybackModel, source: StreamSource) -> @Sendable (Notification) -> Void {
         { [weak model] _ in
-            MainActor.assumeIsolated { model?.sourceFailed(source) }
+            MainActor.assumeIsolated { model?.dropped(source) }
         }
     }
 }

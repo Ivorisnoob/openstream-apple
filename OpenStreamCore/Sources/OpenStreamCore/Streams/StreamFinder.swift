@@ -1,4 +1,5 @@
 import Foundation
+import VideoToolbox
 
 /// How one source is getting on with a search.
 public enum SourceStatus: Hashable, Sendable {
@@ -54,8 +55,11 @@ public final class StreamFinder: Sendable {
 
     /// Every source, the fallbacks only when needed. With `only`, just those sources, all at once:
     /// asked when every stream found so far has failed to play.
+    /// `holdingFallback` never starts the web players: for a search begun before Play, which
+    /// mustn't load pages for a title that's only being read about.
     /// `skipping` leaves out sources that are resting after failing again and again.
-    public func search(_ identity: MediaIdentity, only: Set<String>? = nil, skipping: Set<String> = []) -> AsyncStream<SearchUpdate> {
+    public func search(_ identity: MediaIdentity, only: Set<String>? = nil, skipping: Set<String> = [],
+                       holdingFallback: Bool = false) -> AsyncStream<SearchUpdate> {
         let providers = (only.map { ids in self.providers.filter { ids.contains($0.id) }.map { $0.asking() } } ?? self.providers)
             .filter { !skipping.contains($0.id) }
         let cache = self.cache
@@ -73,7 +77,7 @@ public final class StreamFinder: Sendable {
                     for provider in direct {
                         group.addTask { await Self.run(provider, identity) }
                     }
-                    let fallbackTimer = !fallback.isEmpty
+                    let fallbackTimer = !fallback.isEmpty && !holdingFallback
                     if fallbackTimer {
                         group.addTask {
                             try? await Task.sleep(for: Self.fallbackDelay)
@@ -83,7 +87,7 @@ public final class StreamFinder: Sendable {
                     var directLeft = direct.count
                     var startedFallback = fallback.isEmpty
                     func startFallback() {
-                        guard !startedFallback else { return }
+                        guard !startedFallback, !holdingFallback else { return }
                         startedFallback = true
                         for provider in fallback {
                             continuation.yield(SearchUpdate(providerID: provider.id, status: .searching, sources: []))
@@ -120,7 +124,7 @@ public final class StreamFinder: Sendable {
     private static func run(_ provider: any StreamProvider, _ identity: MediaIdentity) async -> SearchUpdate {
         let result = await withTaskGroup(of: Result<[StreamSource], any Error>?.self) { group in
             group.addTask {
-                do { return .success(try await provider.resolve(identity)) } catch { return .failure(error) }
+                do { return .success(await LinkCheck.shared.alive(try await provider.resolve(identity))) } catch { return .failure(error) }
             }
             group.addTask {
                 try? await Task.sleep(for: provider.isFallback || provider is Asked ? fallbackLimit : perSourceLimit)
@@ -144,38 +148,35 @@ public final class StreamFinder: Sendable {
         identity.key + "|" + providers.map(\.id).joined(separator: ",")
     }
 
-    /// Best first: streams AVFoundation surely opens (HLS, MP4), then links that don't say, then
-    /// formats it can't open; within each, quality (an unlabelled stream counts as
-    /// 720p, since most are adaptive), then the viewer's order of sources.
-    /// `audio` puts streams the viewer prefers (original or dubbed) ahead within the same
-    /// playability; `maxQuality` treats anything above it as that quality, so a 4K stream doesn't
-    /// win over 1080p for someone who capped at 1080p.
-    public static func rank(_ sources: [StreamSource], order: [String], audio: StreamAudio? = nil,
-                            maxQuality: StreamQuality? = nil, language: String? = nil) -> [StreamSource] {
+    /// The source asked first when the viewer has no better one for a title, as on Windows.
+    /// HdHub's files hold every language in one file, so the sound is switched without loading
+    /// anything; for anime, Anikoto starts sooner and has the original and the dub.
+    public static func firstSource(isAnime: Bool) -> String { isAnime ? "anikoto" : "hdhub" }
+
+    /// Best first, in Windows' order: what fits the quality cap; not in a wrong language; from the
+    /// `first` source; in the wanted language; then the taller picture. Two things come from
+    /// here: formats AVFoundation can't open go last, and a Mac that must decode HEVC on its
+    /// processor gets H.264 first. Streams over the cap are a last resort, shortest first.
+    public static func rank(_ sources: [StreamSource], order: [String], maxQuality: StreamQuality? = nil, language: String? = nil,
+                            first: String? = nil, decodesHEVC: Bool = StreamFinder.decodesHEVC) -> [StreamSource] {
         let position = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
-        func score(_ quality: StreamQuality) -> Int {
-            let value = quality == .unknown ? StreamQuality.q720.rawValue : quality.rawValue
-            return min(value, maxQuality?.rawValue ?? .max)
+        /// A stream that doesn't say is most often adaptive and around 720p.
+        func height(_ source: StreamSource) -> Int { (source.quality == .unknown ? .q720 : source.quality).rawValue }
+        func key(_ source: StreamSource) -> [Int] {
+            let fits = maxQuality.map { source.quality == .unknown || source.quality <= $0 } ?? true
+            let spoken = language == nil || source.audioLanguages.isEmpty ? 1 : source.audioLanguages.contains(language!) ? 2 : 0
+            return [source.isLikelyPlayable ? 1 : 0, fits ? 1 : 0, spoken > 0 ? 1 : 0, source.providerID == first ? 1 : 0, spoken,
+                    decodesHEVC || !source.isHEVC ? 1 : 0, fits ? height(source) : -height(source), source.playabilityRank,
+                    -(position[source.providerID] ?? .max / 2)]
         }
-        func matches(_ source: StreamSource) -> Bool {
-            guard let audio else { return false }
-            if audio == .dub { return source.audio == .dub || source.audio == .multi }
-            return source.audio != .dub
-        }
-        return sources.enumerated().sorted { a, b in
-            let (x, y) = (a.element, b.element)
-            if x.playabilityRank != y.playabilityRank { return x.playabilityRank > y.playabilityRank }
-            if let language {
-                let lx = x.audioLanguages.contains(language), ly = y.audioLanguages.contains(language)
-                if lx != ly { return lx }
-            }
-            if matches(x) != matches(y) { return matches(x) }
-            if score(x.quality) != score(y.quality) { return score(x.quality) > score(y.quality) }
-            let px = position[x.providerID] ?? .max, py = position[y.providerID] ?? .max
-            if px != py { return px < py }
-            return a.offset < b.offset
-        }.map(\.element)
+        return sources.enumerated().map { (key($1), $0, $1) }.sorted { a, b in
+            for (x, y) in zip(a.0, b.0) where x != y { return x > y }
+            return a.1 < b.1
+        }.map(\.2)
     }
+
+    /// Whether this device decodes HEVC in hardware; without it, 1080p can stutter.
+    public static let decodesHEVC = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)
 }
 
 /// A provider asked directly, not held back as a fallback.

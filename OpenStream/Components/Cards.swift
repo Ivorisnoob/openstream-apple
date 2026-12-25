@@ -15,6 +15,8 @@ enum Layout {
 extension EnvironmentValues {
     /// Whether the pointer rests on the card, so its artwork can lift while the text stays put.
     @Entry var cardHovered = false
+    /// Where on the card it rests, from -1 to 1 each way: the artwork leans towards it.
+    @Entry var cardPointer = CGPoint.zero
 }
 
 /// Cards answer the moment they're pressed and lift under the pointer, as the TV app's do.
@@ -26,15 +28,28 @@ struct CardButtonStyle: ButtonStyle {
     private struct CardBody: View {
         let configuration: Configuration
         @State private var hovering = false
+        @State private var pointer = CGPoint.zero
+        @State private var size = CGSize(width: 1, height: 1)
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
             configuration.label
                 .environment(\.cardHovered, hovering)
+                .environment(\.cardPointer, pointer)
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
                 .animation(.spring(response: 0.18, dampingFraction: 1), value: configuration.isPressed)
-                .onHover { hovering = $0 }
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
                 .contentShape(.rect)
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let at):
+                        hovering = true
+                        pointer = CGPoint(x: at.x / max(size.width, 1) * 2 - 1, y: at.y / max(size.height, 1) * 2 - 1)
+                    case .ended:
+                        hovering = false
+                        pointer = .zero
+                    }
+                }
         }
     }
 }
@@ -45,19 +60,32 @@ struct CardArtwork<Content: View>: View {
     var cornerRadius: CGFloat = Layout.cornerRadius
     @ViewBuilder var content: Content
     @Environment(\.cardHovered) private var hovered
+    @Environment(\.cardPointer) private var pointer
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Color.clear
             .aspectRatio(aspectRatio, contentMode: .fit)
             .overlay { content }
+            .overlay {
+                // Light catching the surface where the pointer is.
+                if hovered {
+                    RadialGradient(colors: [.white.opacity(0.22), .clear],
+                                   center: UnitPoint(x: (pointer.x + 1) / 2, y: (pointer.y + 1) / 2), startRadius: 0, endRadius: 170)
+                        .blendMode(.plusLighter)
+                        .allowsHitTesting(false)
+                }
+            }
             .clipShape(.rect(cornerRadius: cornerRadius))
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius)
                     .strokeBorder(.white.opacity(hovered ? 0.18 : 0.06), lineWidth: 1)
             }
             .shadow(color: .black.opacity(hovered ? 0.35 : 0.12), radius: hovered ? 14 : 4, y: hovered ? 8 : 2)
-            .scaleEffect(hovered && !reduceMotion ? 1.04 : 1)
+            .scaleEffect(hovered && !reduceMotion ? 1.05 : 1)
+            .rotation3DEffect(.degrees(reduceMotion ? 0 : pointer.x * 5), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+            .rotation3DEffect(.degrees(reduceMotion ? 0 : -pointer.y * 4), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
+            .animation(.interactiveSpring(response: 0.35, dampingFraction: 0.8), value: pointer)
             .animation(.spring(response: 0.3, dampingFraction: 1), value: hovered)
     }
 }

@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import OpenStreamCore
 import WebKit
 
@@ -43,7 +47,11 @@ actor SniffLimiter {
 private final class SniffSession: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     private let page: URL
     private var webView: WKWebView?
+    #if os(macOS)
     private var window: NSWindow?
+    #else
+    private var window: UIWindow?
+    #endif
     private var found: [URL: SniffedStream] = [:]
     private var continuation: CheckedContinuation<[SniffedStream], Never>?
     private var settleTask: Task<Void, Never>?
@@ -71,6 +79,10 @@ private final class SniffSession: NSObject, WKScriptMessageHandler, WKNavigation
         configuration.websiteDataStore = .nonPersistent()
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        #if os(iOS)
+        // An iPhone opens its own full-screen player for any video that isn't allowed inline.
+        configuration.allowsInlineMediaPlayback = true
+        #endif
         let controller = configuration.userContentController
         controller.add(WeakHandler(self), name: "openstream")
         controller.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
@@ -83,6 +95,7 @@ private final class SniffSession: NSObject, WKScriptMessageHandler, WKNavigation
 
         // Players only start in a page that's on screen somewhere; this window is, but far off
         // every display, fully transparent and never key.
+        #if os(macOS)
         let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 960, height: 540),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -92,6 +105,19 @@ private final class SniffSession: NSObject, WKScriptMessageHandler, WKNavigation
         window.contentView = webView
         window.orderBack(nil)
         self.window = window
+        #else
+        // Under the app's own window, never key, and no touch reaches it.
+        if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: -20000, y: -20000, width: 960, height: 540)
+            window.windowLevel = .normal - 1
+            window.isUserInteractionEnabled = false
+            window.accessibilityElementsHidden = true
+            window.addSubview(webView)
+            window.isHidden = false
+            self.window = window
+        }
+        #endif
 
         var request = URLRequest(url: page)
         request.setValue("\(page.scheme ?? "https")://\(page.host() ?? "")/", forHTTPHeaderField: "Referer")
@@ -113,8 +139,13 @@ private final class SniffSession: NSObject, WKScriptMessageHandler, WKNavigation
         webView?.navigationDelegate = nil
         webView?.uiDelegate = nil
         webView?.loadHTMLString("", baseURL: nil)
+        #if os(macOS)
         window?.contentView = nil
         window?.close()
+        #else
+        webView?.removeFromSuperview()
+        window?.isHidden = true
+        #endif
         webView = nil
         window = nil
         continuation.resume(returning: Array(found.values))

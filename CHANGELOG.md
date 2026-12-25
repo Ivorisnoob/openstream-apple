@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Depth in artwork: a film's title stands behind the people in its picture, and the scene shifts with the pointer
+- Light from the film: Home and title pages take on the picture's colours, and the player's black bars glow with the film
+- MKV files play, with all their languages and subtitles
+- Films start sooner: the search begins when you open a title's page, and near the end of an episode for the next one
+- Sources, their order and the defaults now follow OpenStream for Windows; closed sources are gone, and dead links are left out before you see them. Your source choices start over once
+- Quality menu, Try Another Version, a small window that stays on top, and single-key shortcuts in the player
+- A separate audio language for anime, and subtitles that come on when the sound is in another language
+- Posters lean towards the pointer and catch the light
+- Fixed: titles whose logo is an SVG or black showed no name
 - Your own lists: make, rename and delete them in the sidebar (File → New List, ⌘N), and add titles with Add to List in any title's menu
 - Mark a whole season or every episode of a series as watched or unwatched
 - Hide titles you don't want to see while browsing; Settings → Library brings them back

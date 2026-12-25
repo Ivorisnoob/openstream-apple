@@ -135,20 +135,19 @@ struct StreamTests {
             source("p1-1080", "a", .q1080),
             source("p1-auto", "a", .unknown),
         ], order: ["a", "b"])
-        #expect(ranked.map(\.id) == ["p1-1080", "p2-1080", "p1-auto", "mkv"])
-        // A cap at 720p makes a 1080p stream no better than a 720p one; the order decides.
+        #expect(ranked.map(\.id) == ["mkv", "p1-1080", "p2-1080", "p1-auto"])
+        // A stream over the cap waits behind every one that fits.
         let capped = StreamFinder.rank([source("b-1080", "b", .q1080), source("a-720", "a", .q720)], order: ["a", "b"], maxQuality: .q720)
         #expect(capped.first?.id == "a-720")
-        var dub = source("dub", "b", .q720)
-        dub.audio = .dub
-        let dubbed = StreamFinder.rank([source("orig", "a", .q1080), dub], order: ["a", "b"], audio: .dub)
-        #expect(dubbed.first?.id == "dub")
-        // A link that doesn't say its format waits behind HLS; one named .mkv goes last.
+        // The first source wins over a taller picture elsewhere.
+        let preferred = StreamFinder.rank([source("tall", "a", .q1080), source("own", "b", .q720)], order: ["a", "b"], first: "b")
+        #expect(preferred.first?.id == "own")
+        // Of two the same height, one that's known to be Matroska goes last.
         var unknown = source("file", "a", .q2160, "/stream/123")
         var named = source("named", "a", .q2160, "/stream/456")
         named.fileExtension = "mkv"
         let mixed = StreamFinder.rank([unknown, named, source("hls", "b", .q720)], order: ["a", "b"])
-        #expect(mixed.map(\.id) == ["hls", "file", "named"])
+        #expect(mixed.map(\.id) == ["file", "named", "hls"])
         unknown.fileExtension = "mp4"
         #expect(StreamFinder.rank([source("hls", "b", .q720), unknown], order: []).first?.id == "file")
     }

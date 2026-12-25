@@ -27,6 +27,10 @@ final class AppSettings {
     var startPage: StartPage { didSet { save(startPage.rawValue, Keys.startPage) } }
     /// The featured carousel moves on by itself (it never does with Reduce Motion on).
     var heroAdvances: Bool { didSet { save(heroAdvances, Keys.heroAdvances) } }
+    /// Titles stand behind the people in their pictures, which shift with the pointer.
+    var showsDepth: Bool { didSet { save(showsDepth, Keys.depth) } }
+    /// Pages and the player's black bars glow in the film's own colours.
+    var showsFilmLight: Bool { didSet { save(showsFilmLight, Keys.filmLight) } }
     var showsContinueOnHome: Bool { didSet { save(showsContinueOnHome, Keys.continueOnHome) } }
     /// Home's rows in the viewer's order, by `BrowseModel.ShelfSpec.key`; empty is the default order.
     var homeRows: [String] { didSet { save(homeRows, Keys.homeRows) } }
@@ -63,27 +67,19 @@ final class AppSettings {
     var skipsIntros: Bool { didSet { save(skipsIntros, Keys.skipIntros) } }
     /// 0 = as good as the stream and connection allow.
     var maxQuality: Int { didSet { save(maxQuality, Keys.maxQuality) } }
-    var audioPreference: AudioPreference { didSet { save(audioPreference.rawValue, Keys.audio) } }
-    /// The spoken language last picked in the player ("hi"), tried first next time; nil = the stream's own.
-    var audioLanguage: String? { didSet { save(audioLanguage, Keys.audioLanguage) } }
+    /// The spoken language last picked in the player ("hi"), tried first next time; nil = the stream's own. English
+    /// to begin with, as on Windows.
+    var audioLanguage: String? { didSet { save(audioLanguage ?? "", Keys.audioLanguage) } }
 
-    enum AudioPreference: String, CaseIterable, Identifiable {
-        case any, original, dubbed
-        var id: Self { self }
-        var name: String {
-            switch self {
-            case .any: "No Preference"
-            case .original: "Original Language"
-            case .dubbed: "Dubbed"
-            }
-        }
-        var streamAudio: StreamAudio? {
-            switch self {
-            case .any: nil
-            case .original: .original
-            case .dubbed: .dub
-            }
-        }
+    /// The same for anime, where many people want the original even though they watch everything
+    /// else in their own language; nil follows the choice above.
+    var animeAudioLanguage: String? { didSet { save(animeAudioLanguage, Keys.animeAudioLanguage) } }
+
+    func audioLanguage(isAnime: Bool) -> String? { (isAnime ? animeAudioLanguage : nil) ?? audioLanguage }
+
+    /// A language picked in the player is kept for the next title.
+    func rememberAudio(_ language: String, isAnime: Bool) {
+        if isAnime { animeAudioLanguage = language } else { audioLanguage = language }
     }
 
     static let qualities = [0, 2160, 1080, 720, 480]
@@ -150,6 +146,8 @@ final class AppSettings {
         static let appearance = "openstream.appearance"
         static let startPage = "openstream.startPage"
         static let heroAdvances = "openstream.home.heroAdvances"
+        static let depth = "openstream.appearance.depth"
+        static let filmLight = "openstream.appearance.filmLight"
         static let continueOnHome = "openstream.home.continueWatching"
         static let homeRows = "openstream.home.rows"
         static let hiddenHomeRows = "openstream.home.hiddenRows"
@@ -161,7 +159,7 @@ final class AppSettings {
         static let countdown = "openstream.player.countdown"
         static let skipIntros = "openstream.player.skipIntros"
         static let maxQuality = "openstream.player.maxQuality"
-        static let audio = "openstream.player.audio"
+        static let animeAudioLanguage = "openstream.player.animeAudioLanguage"
         static let audioLanguage = "openstream.player.audioLanguage"
         static let subtitles = "openstream.subtitles.language"
         static let sdh = "openstream.subtitles.sdh"
@@ -172,12 +170,14 @@ final class AppSettings {
 
     init() {
         defaults.register(defaults: [
-            Keys.heroAdvances: true, Keys.continueOnHome: true, Keys.checksForUpdates: true, Keys.autoStart: true, Keys.resume: true,
-            Keys.autoplay: true, Keys.countdown: 5,
+            Keys.heroAdvances: true, Keys.depth: true, Keys.filmLight: true, Keys.continueOnHome: true, Keys.checksForUpdates: true, Keys.autoStart: true, Keys.resume: true,
+            Keys.autoplay: true, Keys.countdown: 8, Keys.maxQuality: 1080, Keys.audioLanguage: "en",
         ])
         appearance = Appearance(rawValue: defaults.string(forKey: Keys.appearance) ?? "") ?? .system
         startPage = StartPage(rawValue: defaults.string(forKey: Keys.startPage) ?? "") ?? .home
         heroAdvances = defaults.bool(forKey: Keys.heroAdvances)
+        showsDepth = defaults.bool(forKey: Keys.depth)
+        showsFilmLight = defaults.bool(forKey: Keys.filmLight)
         showsContinueOnHome = defaults.bool(forKey: Keys.continueOnHome)
         homeRows = defaults.stringArray(forKey: Keys.homeRows) ?? []
         hiddenHomeRows = defaults.stringArray(forKey: Keys.hiddenHomeRows) ?? []
@@ -189,8 +189,9 @@ final class AppSettings {
         nextEpisodeCountdown = defaults.integer(forKey: Keys.countdown)
         skipsIntros = defaults.bool(forKey: Keys.skipIntros)
         maxQuality = defaults.integer(forKey: Keys.maxQuality)
-        audioPreference = AudioPreference(rawValue: defaults.string(forKey: Keys.audio) ?? "") ?? .any
-        audioLanguage = defaults.string(forKey: Keys.audioLanguage)
+        // An empty string is the viewer's own "no preference"; nothing saved means the default.
+        audioLanguage = defaults.string(forKey: Keys.audioLanguage).flatMap { $0.isEmpty ? nil : $0 }
+        animeAudioLanguage = defaults.string(forKey: Keys.animeAudioLanguage)
         subtitleLanguage = defaults.string(forKey: Keys.subtitles)
         prefersSDH = defaults.bool(forKey: Keys.sdh)
         subtitleSize = SubtitleSize(rawValue: defaults.string(forKey: Keys.subtitleSize) ?? "") ?? .medium
@@ -211,6 +212,8 @@ final class AppSettings {
         appearance = fresh.appearance
         startPage = fresh.startPage
         heroAdvances = fresh.heroAdvances
+        showsDepth = fresh.showsDepth
+        showsFilmLight = fresh.showsFilmLight
         showsContinueOnHome = fresh.showsContinueOnHome
         homeRows = fresh.homeRows
         hiddenHomeRows = fresh.hiddenHomeRows
@@ -222,8 +225,8 @@ final class AppSettings {
         nextEpisodeCountdown = fresh.nextEpisodeCountdown
         skipsIntros = fresh.skipsIntros
         maxQuality = fresh.maxQuality
-        audioPreference = fresh.audioPreference
         audioLanguage = fresh.audioLanguage
+        animeAudioLanguage = fresh.animeAudioLanguage
         subtitleLanguage = fresh.subtitleLanguage
         prefersSDH = fresh.prefersSDH
         subtitleSize = fresh.subtitleSize

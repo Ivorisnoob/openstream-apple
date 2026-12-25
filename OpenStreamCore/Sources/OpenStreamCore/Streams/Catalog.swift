@@ -16,6 +16,9 @@ public struct Catalog: Codable, Sendable, Hashable {
         public var tags: [String]?
         public var installedByDefault: Bool?
         public var fallback: Bool?
+        /// 0 once a source is retired: its site closed or moved. It stays listed so that older
+        /// apps learn of it, and is never shown or asked here.
+        public var status: Int?
         public var engine: Engine
 
         /// The kind of source this is, in words a viewer understands.
@@ -24,10 +27,16 @@ public struct Catalog: Codable, Sendable, Hashable {
             case "vidking-direct": "Direct"
             case "stremio": "Stremio add-on"
             case "web-embed", "vidking-webview": "Web player"
-            case "anikoto", "reanime", "animepahe", "fouranimo", "animegg": "Anime"
+            case "anikoto", "reanime", "animepahe", "fouranimo", "animegg", "anipm", "anipm-default": "Anime"
             default: engine.type
             }
         }
+
+        public var isRetired: Bool { status == 0 }
+
+        /// What OpenStream for Windows starts with: the catalog's own choice, and yastream as
+        /// the second direct source.
+        public var startsOn: Bool { installedByDefault != false || id == "yastream" }
 
         public var isAnime: Bool { kindLabel == "Anime" }
     }
@@ -71,7 +80,7 @@ public struct Catalog: Codable, Sendable, Hashable {
 extension Catalog.Entry {
     /// Engines this version can run. The anime sites' own engines come later.
     public var isSupported: Bool {
-        ["vidking-direct", "stremio", "web-embed", "vidking-webview", "reanime", "anikoto"].contains(engine.type)
+        !isRetired && ["vidking-direct", "stremio", "web-embed", "vidking-webview", "reanime", "anikoto"].contains(engine.type)
     }
 
     public func provider(sniffer: any WebPlayerSniffing) -> (any StreamProvider)? {

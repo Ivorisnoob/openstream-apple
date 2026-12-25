@@ -45,6 +45,18 @@ private struct GeneralSettings: View {
             } footer: {
                 Text("The player always stays dark, as films are meant to be seen.")
             }
+            Section {
+                Toggle(isOn: $settings.showsDepth) {
+                    Text("Depth in artwork")
+                    Text("Titles stand behind the people in the picture, which moves with the pointer.")
+                }
+                Toggle(isOn: $settings.showsFilmLight) {
+                    Text("Light from the film")
+                    Text("Pages and the player's black bars take on the picture's colours.")
+                }
+            } header: {
+                Text("Artwork")
+            }
             Section("Home") {
                 Toggle("Move through featured titles on their own", isOn: $settings.heroAdvances)
                 Toggle("Show Continue Watching", isOn: $settings.showsContinueOnHome)
@@ -104,14 +116,18 @@ private struct PlaybackSettings: View {
                         Text(quality == 0 ? "Best Available" : quality == 2160 ? "4K" : "\(quality)p").tag(quality)
                     }
                 }
-                Picker("Audio", selection: $settings.audioPreference) {
-                    ForEach(AppSettings.AudioPreference.allCases) { Text($0.name).tag($0) }
-                }
                 Picker("Audio language", selection: $settings.audioLanguage) {
                     Text("Automatic").tag(String?.none)
                     Divider()
                     ForEach(["en", "hi", "ja", "ko", "es", "fr", "de", "it", "pt", "ta", "te", "ru", "ar", "zh", "tr"]
                         .sorted { AudioLanguages.name($0) < AudioLanguages.name($1) }, id: \.self) { code in
+                        Text(AudioLanguages.name(code)).tag(Optional(code))
+                    }
+                }
+                Picker("Anime audio language", selection: $settings.animeAudioLanguage) {
+                    Text("Same as Above").tag(String?.none)
+                    Divider()
+                    ForEach(["ja", "en", "hi", "es", "fr", "de", "it", "pt"], id: \.self) { code in
                         Text(AudioLanguages.name(code)).tag(Optional(code))
                     }
                 }
@@ -127,7 +143,7 @@ private struct PlaybackSettings: View {
                 }
                 Toggle("Play the next episode automatically", isOn: $settings.autoplaysNextEpisode)
                 Picker("Countdown", selection: $settings.nextEpisodeCountdown) {
-                    ForEach([3, 5, 10, 15], id: \.self) { Text("\($0) seconds").tag($0) }
+                    ForEach([5, 8, 10, 15], id: \.self) { Text("\($0) seconds").tag($0) }
                 }
                 .disabled(!settings.autoplaysNextEpisode)
             }
@@ -335,6 +351,7 @@ private struct StorageSettings: View {
                     Spacer()
                     Button("Clear Cache") {
                         ImagePipeline.shared.clear()
+                        Task { await DepthStudio.shared.clear() }
                         app.tmdb.clearCache()
                         measure()
                     }

@@ -37,6 +37,8 @@ struct RootView: View {
         .sheet(item: $app.listNaming) { ListNameSheet(naming: $0) }
         .frame(minWidth: 820, minHeight: 560)
         .task { await app.sources.refresh() }
+        // Early searches asked the sources that were on then.
+        .onChange(of: app.sources.enabledCount) { _, _ in app.playback.search.forgetAll() }
     }
 
     @ViewBuilder

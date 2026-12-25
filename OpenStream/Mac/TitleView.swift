@@ -117,7 +117,22 @@ private struct TitleContent: View {
             .scrollEdgeEffectHidden(true, for: .top)
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .filmLit(model.details.value?.summary.backdropPath ?? model.summary.backdropPath)
+            .task(id: "\(model.details.value != nil)\(model.season.value?.number ?? -1)") { await warm() }
         }
+    }
+
+    /// Looks for the stream while the page is being read, once it's clear someone stopped here.
+    private func warm() async {
+        guard let details = model.details.value else { return }
+        try? await Task.sleep(for: .seconds(0.8))
+        guard !Task.isCancelled else { return }
+        guard details.summary.kind == .tv else { return app.playback.warm(details, episode: nil) }
+        let item = app.library.continueItem(for: details.ref)
+        guard let season = model.season.value, season.number == item?.season ?? season.number,
+              let episode = item?.episode.flatMap({ number in season.episodes.first { $0.number == number } }) ?? season.episodes.first,
+              episode.hasAired else { return }
+        app.playback.warm(details, episode: episode)
     }
 }
 
@@ -131,22 +146,14 @@ private struct TitleHeader: View {
     private var height: CGFloat { min(max(width * 0.48, 420), 680) }
 
     var body: some View {
-        Artwork(path: summary.backdropPath ?? model.summary.backdropPath, kind: .backdrop, width: width)
-            .frame(height: height)
-            .frame(maxWidth: .infinity)
-            .overlay {
-                LinearGradient(colors: [.black.opacity(0.88), .black.opacity(0.4), .clear],
-                               startPoint: .bottomLeading, endPoint: .topTrailing)
-                LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .bottom, endPoint: .center)
-            }
-            .overlay(alignment: .bottomLeading) { info }
+        DepthHero(title: summary, details: model.details.value, path: summary.backdropPath ?? model.summary.backdropPath,
+                  size: CGSize(width: width, height: height), logoSize: CGSize(width: 460, height: 150)) { info }
             .heroShape()
             .environment(\.colorScheme, .dark)
     }
 
     private var info: some View {
         VStack(alignment: .leading, spacing: 14) {
-            TitleLogo(title: summary, details: model.details.value, maxWidth: 460, maxHeight: 150)
             Text(metadata)
                 .font(.callout.weight(.medium))
                 .foregroundStyle(.white.opacity(0.75))
@@ -208,8 +215,6 @@ private struct TitleHeader: View {
                 }
             }
         }
-        .padding(.horizontal, Layout.gutter)
-        .padding(.bottom, 40)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

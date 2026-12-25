@@ -23,6 +23,7 @@ final class AppModel {
     var listNaming: ListNaming?
     let updates = UpdateChecker()
 
+    #if os(macOS)
     /// Home's and the browse pages' models belong to the window, so switching places never
     /// reloads them.
     @ObservationIgnored private(set) lazy var home = BrowseModel(tmdb: tmdb, style: .home)
@@ -30,6 +31,7 @@ final class AppModel {
     @ObservationIgnored private(set) lazy var shows = BrowseModel(tmdb: tmdb, style: .shows)
     @ObservationIgnored private(set) lazy var anime = BrowseModel(tmdb: tmdb, style: .anime)
     @ObservationIgnored private(set) lazy var upcoming = UpcomingModel(tmdb: tmdb)
+    #endif
 
     init() {
         let support = URL.applicationSupportDirectory.appending(path: "OpenStream")

@@ -61,6 +61,9 @@ private struct MainWindow: View {
         RootView()
             .preferredColorScheme(app.settings.appearance.colorScheme)
             .onChange(of: app.playback.windowRequests) { _, _ in openWindow(id: PlayerWindow.id) }
+            #if DEBUG
+            .task { await Probe.openIfAsked(app) }
+            #endif
             .task { app.updates.checkIfDue(enabled: app.settings.checksForUpdates) }
             .sheet(item: $updates.offer) { offer in
                 UpdateSheet(offer: offer) { url in openURL(url) }
