@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- OpenStream for iPhone and iPad, with Tonight: turn a dial to the time you have and it finds something that fits
+- A SideStore and AltStore source, so the iPhone app updates itself with each release
 - Depth in artwork: a film's title stands behind the people in its picture, and the scene shifts with the pointer
 - Light from the film: Home and title pages take on the picture's colours, and the player's black bars glow with the film
 - MKV files play, with all their languages and subtitles

@@ -1,0 +1,25 @@
+{
+  "name": "OpenStream",
+  "identifier": "com.ivor.openstream.source",
+  "subtitle": "OpenStream for iPhone and iPad.",
+  "description": "Official builds of OpenStream for iPhone and iPad. Add this source to SideStore or AltStore to install the app and get new versions as they come out.",
+  "iconURL": "https://raw.githubusercontent.com/Ivorisnoob/openstream-apple/main/OpenStream/iOS/iOSAssets.xcassets/AppIconiOS.appiconset/icon.png",
+  "website": "https://github.com/Ivorisnoob/openstream-apple",
+  "tintColor": "#EF4E7B",
+  "apps": [
+    {
+      "name": "OpenStream",
+      "bundleIdentifier": "com.ivor.openstream",
+      "developerName": "Ivorisnoob",
+      "subtitle": "Films, series and anime.",
+      "localizedDescription": "Films, series and anime on iPhone and iPad, with a player, lists, a widget and Tonight, which finds something that fits the time you have.",
+      "iconURL": "https://raw.githubusercontent.com/Ivorisnoob/openstream-apple/main/OpenStream/iOS/iOSAssets.xcassets/AppIconiOS.appiconset/icon.png",
+      "tintColor": "#EF4E7B",
+      "category": "entertainment",
+      "screenshots": [],
+      "versions": [],
+      "appPermissions": { "entitlements": [], "privacy": {} }
+    }
+  ],
+  "news": []
+}

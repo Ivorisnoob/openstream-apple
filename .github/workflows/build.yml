@@ -17,6 +17,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Both apps look for updates by version number, so a release must carry its tag's.
+      - name: Check the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          versions=$(sed -n 's/.*MARKETING_VERSION = \(.*\);/\1/p' OpenStream.xcodeproj/project.pbxproj | sort -u)
+          if [ "v$versions" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::MARKETING_VERSION is $versions in the project, but the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
+
       - name: Test OpenStreamCore
         run: |
           set -o pipefail
@@ -101,3 +111,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" OpenStream-iOS.ipa
+
+      # People's SideStore and AltStore read source.json from main, whichever branch was tagged.
+      - name: Update the SideStore source
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          git fetch origin main
+          git worktree add main-branch origin/main
+          [ -f main-branch/source.json ] || cp source.json main-branch/source.json
+          scripts/add-to-source.sh OpenStream-iOS.ipa "$GITHUB_REF_NAME" main-branch/source.json
+          cd main-branch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add source.json
+          git commit -m "Add $GITHUB_REF_NAME to the SideStore source"
+          git push origin HEAD:main

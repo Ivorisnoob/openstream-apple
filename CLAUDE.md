@@ -120,6 +120,7 @@ GPLv3 (`LICENSE`). `README.md` (features, download, building, disclaimer, TMDB a
 
 - CI (`.github/workflows/build.yml`, `macos-26`): core tests, universal Release build (arm64 + x86_64), `OpenStream.dmg` as an artifact; a `v*` tag also creates a GitHub release with it. Needs the repository secret `TMDB_API_KEY`.
 - Version: `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in the pbxproj; note changes in `CHANGELOG.md`.
+- **SideStore source:** `source.json` (AltStore v2 format), read by people's phones from `main`: https://raw.githubusercontent.com/Ivorisnoob/openstream-apple/main/source.json. A `v*` tag's `ios` job adds the release to it on `main` with `scripts/add-to-source.sh` (version, size, iOS version and privacy texts from the IPA, notes from CHANGELOG.md). Don't edit `versions` by hand or on `beta`; merge `beta` into `main` before tagging. Every target's `MARKETING_VERSION` must equal the tag, or the release stops.
 - Local Release `.dmg` (when CI isn't available): build `-configuration Release -derivedDataPath build/release`, then `hdiutil create` as CI does.
 
 ## Git

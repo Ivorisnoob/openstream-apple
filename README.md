@@ -47,6 +47,8 @@ OpenStream for Mac is the Apple sibling of [OpenStream for Android](https://gith
 
 ## Download
 
+### Mac
+
 Download `OpenStream.dmg` from [Releases](../../releases/latest), open it and drag OpenStream into Applications. It needs macOS 26 or later and runs on Apple silicon and Intel.
 
 OpenStream isn't notarized by Apple, so the first time macOS says it can't check it. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. Or, in Terminal:
@@ -54,6 +56,16 @@ OpenStream isn't notarized by Apple, so the first time macOS says it can't check
 ```sh
 xattr -dr com.apple.quarantine /Applications/OpenStream.app
 ```
+
+### iPhone and iPad
+
+Needs iOS or iPadOS 26.1 or later, and [SideStore](https://sidestore.io) or AltStore. Add this source there, then install OpenStream from it; new versions show up as updates:
+
+```
+https://raw.githubusercontent.com/Ivorisnoob/openstream-apple/main/source.json
+```
+
+Or download `OpenStream-iOS.ipa` from [Releases](../../releases/latest) and install it with the sideloading app you use.
 
 ## Building
 
