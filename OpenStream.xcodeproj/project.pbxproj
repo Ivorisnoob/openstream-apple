@@ -8,17 +8,56 @@
 
 /* Begin PBXBuildFile section */
 		0A5E00000000000000000014 /* OpenStreamCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0A5E00000000000000000013 /* OpenStreamCore */; };
+		0A5E00000000000000000101 /* OpenStreamCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0A5E00000000000000000102 /* OpenStreamCore */; };
+		0A5E00000000000000000103 /* OpenStreamCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0A5E00000000000000000104 /* OpenStreamCore */; };
+		0A5E00000000000000000105 /* OpenStreamWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0A5E00000000000000000106 /* OpenStreamWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0A5E00000000000000000107 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0A5E00000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0A5E00000000000000000120;
+			remoteInfo = OpenStreamWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		0A5E00000000000000000108 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				0A5E00000000000000000105 /* OpenStreamWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		0A5E00000000000000000002 /* OpenStream.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OpenStream.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A5E00000000000000000007 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		0A5E00000000000000000109 /* OpenStream.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OpenStream.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0A5E00000000000000000106 /* OpenStreamWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OpenStreamWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		0A5E00000000000000000003 /* OpenStream */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = OpenStream;
+			sourceTree = "<group>";
+		};
+		0A5E0000000000000000010A /* OpenStreamWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = OpenStreamWidgets;
+			sourceTree = "<group>";
+		};
+		0A5E0000000000000000010B /* OpenStreamShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = OpenStreamShared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -32,6 +71,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0A5E00000000000000000111 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0A5E00000000000000000101 /* OpenStreamCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0A5E00000000000000000121 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0A5E00000000000000000103 /* OpenStreamCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -39,6 +94,8 @@
 			isa = PBXGroup;
 			children = (
 				0A5E00000000000000000003 /* OpenStream */,
+				0A5E0000000000000000010A /* OpenStreamWidgets */,
+				0A5E0000000000000000010B /* OpenStreamShared */,
 				0A5E00000000000000000006 /* Config */,
 				0A5E00000000000000000005 /* Products */,
 			);
@@ -56,6 +113,8 @@
 			isa = PBXGroup;
 			children = (
 				0A5E00000000000000000002 /* OpenStream.app */,
+				0A5E00000000000000000109 /* OpenStream.app */,
+				0A5E00000000000000000106 /* OpenStreamWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -86,6 +145,56 @@
 			productReference = 0A5E00000000000000000002 /* OpenStream.app */;
 			productType = "com.apple.product-type.application";
 		};
+		0A5E00000000000000000110 /* OpenStreamiOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0A5E00000000000000000118 /* Build configuration list for PBXNativeTarget "OpenStreamiOS" */;
+			buildPhases = (
+				0A5E00000000000000000113 /* Sources */,
+				0A5E00000000000000000111 /* Frameworks */,
+				0A5E00000000000000000112 /* Resources */,
+				0A5E00000000000000000108 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0A5E0000000000000000010C /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				0A5E00000000000000000003 /* OpenStream */,
+				0A5E0000000000000000010B /* OpenStreamShared */,
+			);
+			name = OpenStreamiOS;
+			packageProductDependencies = (
+				0A5E00000000000000000102 /* OpenStreamCore */,
+			);
+			productName = OpenStreamiOS;
+			productReference = 0A5E00000000000000000109;
+			productType = "com.apple.product-type.application";
+		};
+		0A5E00000000000000000120 /* OpenStreamWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0A5E00000000000000000128 /* Build configuration list for PBXNativeTarget "OpenStreamWidgets" */;
+			buildPhases = (
+				0A5E00000000000000000123 /* Sources */,
+				0A5E00000000000000000121 /* Frameworks */,
+				0A5E00000000000000000122 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0A5E0000000000000000010A /* OpenStreamWidgets */,
+				0A5E0000000000000000010B /* OpenStreamShared */,
+			);
+			name = OpenStreamWidgets;
+			packageProductDependencies = (
+				0A5E00000000000000000104 /* OpenStreamCore */,
+			);
+			productName = OpenStreamWidgets;
+			productReference = 0A5E00000000000000000106;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -97,6 +206,12 @@
 				LastUpgradeCheck = 2650;
 				TargetAttributes = {
 					0A5E00000000000000000008 = {
+						CreatedOnToolsVersion = 26.5;
+					};
+					0A5E00000000000000000110 = {
+						CreatedOnToolsVersion = 26.5;
+					};
+					0A5E00000000000000000120 = {
 						CreatedOnToolsVersion = 26.5;
 					};
 				};
@@ -119,12 +234,28 @@
 			projectRoot = "";
 			targets = (
 				0A5E00000000000000000008 /* OpenStreamMac */,
+				0A5E00000000000000000110 /* OpenStreamiOS */,
+				0A5E00000000000000000120 /* OpenStreamWidgets */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		0A5E0000000000000000000B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0A5E00000000000000000112 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0A5E00000000000000000122 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -141,7 +272,29 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0A5E00000000000000000113 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0A5E00000000000000000123 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0A5E0000000000000000010C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0A5E00000000000000000120 /* OpenStreamWidgets */;
+			targetProxy = 0A5E00000000000000000107 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		0A5E0000000000000000000E /* Debug */ = {
@@ -201,6 +354,10 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_APP_SANDBOX = NO;
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"iOS/*",
+					"iOS/*/*",
+				);
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -236,6 +393,10 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_APP_SANDBOX = NO;
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"iOS/*",
+					"iOS/*/*",
+				);
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -256,6 +417,150 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		0A5E00000000000000000116 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0A5E00000000000000000007 /* Base.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconiOS;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = Brand;
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"Mac/*",
+					"Components/*",
+					OpenStreamApp.swift,
+					SettingsView.swift,
+					Probe.swift,
+					PlayerView.swift,
+					Credits.rtf,
+				);
+				INCLUDED_SOURCE_FILE_NAMES = Loading.swift;
+				INFOPLIST_FILE = "OpenStream-iOS-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = OpenStream;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.ivor.openstream;
+				PRODUCT_NAME = OpenStream;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				MARKETING_VERSION = 0.2;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		0A5E00000000000000000117 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0A5E00000000000000000007 /* Base.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconiOS;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = Brand;
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"Mac/*",
+					"Components/*",
+					OpenStreamApp.swift,
+					SettingsView.swift,
+					Probe.swift,
+					PlayerView.swift,
+					Credits.rtf,
+				);
+				INCLUDED_SOURCE_FILE_NAMES = Loading.swift;
+				INFOPLIST_FILE = "OpenStream-iOS-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = OpenStream;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.ivor.openstream;
+				PRODUCT_NAME = OpenStream;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				MARKETING_VERSION = 0.2;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		0A5E00000000000000000126 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0A5E00000000000000000007 /* Base.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = "OpenStreamWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = OpenStream;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.ivor.openstream.widgets;
+				PRODUCT_NAME = OpenStreamWidgets;
+				SKIP_INSTALL = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				MARKETING_VERSION = 0.2;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		0A5E00000000000000000127 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0A5E00000000000000000007 /* Base.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = "OpenStreamWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = OpenStream;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.ivor.openstream.widgets;
+				PRODUCT_NAME = OpenStreamWidgets;
+				SKIP_INSTALL = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				MARKETING_VERSION = 0.2;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -280,6 +585,24 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		0A5E00000000000000000118 /* Build configuration list for PBXNativeTarget "OpenStreamiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0A5E00000000000000000116 /* Debug */,
+				0A5E00000000000000000117 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0A5E00000000000000000128 /* Build configuration list for PBXNativeTarget "OpenStreamWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0A5E00000000000000000126 /* Debug */,
+				0A5E00000000000000000127 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -291,6 +614,14 @@
 
 /* Begin XCSwiftPackageProductDependency section */
 		0A5E00000000000000000013 /* OpenStreamCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = OpenStreamCore;
+		};
+		0A5E00000000000000000102 /* OpenStreamCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = OpenStreamCore;
+		};
+		0A5E00000000000000000104 /* OpenStreamCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = OpenStreamCore;
 		};
