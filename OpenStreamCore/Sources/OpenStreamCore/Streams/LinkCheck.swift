@@ -40,7 +40,21 @@ actor LinkCheck {
     }
 
     /// A link that's merely slow isn't offered now, but may be asked again.
-    private enum Answer { case alive, dead, slow }
+    enum Answer: Equatable { case alive, dead, slow }
+
+    private static let transientErrors: Set<URLError.Code> = [
+        .timedOut, .cancelled, .notConnectedToInternet, .networkConnectionLost,
+        .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed,
+        .internationalRoamingOff, .resourceUnavailable,
+    ]
+
+    /// Transient network or DNS failures shouldn't blacklist a link for ten minutes.
+    static func classify(_ error: any Error) -> Answer {
+        if let urlError = error as? URLError {
+            return transientErrors.contains(urlError.code) ? .slow : .dead
+        }
+        return .slow
+    }
 
     private static func ask(_ source: StreamSource, _ session: URLSession) async -> Answer {
         if source.isHLS || source.isDASH { return .alive }
@@ -55,10 +69,8 @@ actor LinkCheck {
             let type = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
             let isPage = type.hasPrefix("text/") || type.contains("json") || type.contains("xml")
             return (200..<300).contains(http.statusCode) && !isPage ? .alive : .dead
-        } catch let error as URLError where error.code != .timedOut && error.code != .cancelled && error.code != .notConnectedToInternet {
-            return .dead
         } catch {
-            return .slow
+            return classify(error)
         }
     }
 }
