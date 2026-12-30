@@ -7,10 +7,17 @@ import OpenStreamCore
 final class SearchHub {
     private final class Search {
         let started = Date.now
+        let holdingFallback: Bool
+        let skipping: Set<String>
         var history: [SearchUpdate] = []
         var listeners: [UUID: AsyncStream<SearchUpdate>.Continuation] = [:]
         var isOver = false
         var task: Task<Void, Never>?
+
+        init(holdingFallback: Bool, skipping: Set<String>) {
+            self.holdingFallback = holdingFallback
+            self.skipping = skipping
+        }
     }
 
     private var searches: [String: Search] = [:]
@@ -51,9 +58,24 @@ final class SearchHub {
     }
 
     private func begin(_ identity: MediaIdentity, finder: StreamFinder, skipping: Set<String>, holdingFallback: Bool) -> Search {
-        if let search = live(identity.key) { return search }
+        var transferred: [UUID: AsyncStream<SearchUpdate>.Continuation] = [:]
+        if let existing = live(identity.key) {
+            let needsFallback = existing.holdingFallback && !holdingFallback
+            let needsMoreSources = existing.holdingFallback && !existing.skipping.isSubset(of: skipping)
+            let foundNothingYet = existing.history.allSatisfy(\.sources.isEmpty)
+            // Keep warm results if something is already usable, or if this search isn't a warm-only one.
+            if (!needsFallback && !needsMoreSources) || !foundNothingYet {
+                return existing
+            }
+            // Move listeners before cancelling so the old task's finish() doesn't close them.
+            transferred = existing.listeners
+            existing.listeners = [:]
+            existing.task?.cancel()
+            searches[identity.key] = nil
+        }
         searches = searches.filter { live($0.key) != nil }
-        let search = Search()
+        let search = Search(holdingFallback: holdingFallback, skipping: skipping)
+        search.listeners = transferred
         searches[identity.key] = search
         search.task = Task {
             for await update in finder.search(identity, skipping: skipping, holdingFallback: holdingFallback) {
