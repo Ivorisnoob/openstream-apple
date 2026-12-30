@@ -131,10 +131,18 @@ public actor IMDbEpisodes {
 
 /// Calendar days from "yyyy-MM-dd", for comparing air dates without formatters or time zones.
 enum AirDay {
+    private static func daysInMonth(_ month: Int, year: Int) -> Int {
+        switch month {
+        case 2: (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 29 : 28
+        case 4, 6, 9, 11: 30
+        default: 31
+        }
+    }
+
     static func number(_ text: String) -> Int? {
         let parts = text.prefix(10).split(separator: "-")
         guard parts.count == 3, parts[0].count == 4, let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
-              (1...12).contains(month), (1...31).contains(day)
+              (1...12).contains(month), (1...daysInMonth(month, year: year)).contains(day)
         else { return nil }
         // Days from 1970-01-01 (Howard Hinnant's days_from_civil), the year starting in March.
         let y = month <= 2 ? year - 1 : year
