@@ -1,28 +1,38 @@
 # Changelog
 
-## Unreleased
+## 0.2 (December 2026)
 
-- OpenStream for iPhone and iPad, with Tonight: turn a dial to the time you have and it finds something that fits
-- A SideStore and AltStore source, so the iPhone app updates itself with each release
-- Depth in artwork: a film's title stands behind the people in its picture, and the scene shifts with the pointer
+The first OpenStream for iPhone and iPad, and a big update for the Mac.
+
+### New: iPhone and iPad
+- OpenStream for iPhone and iPad, with Home, Search, your library and a player made for touch
+- Tonight: turn a dial to the time you have, and it finds films and episodes that fit
+- Player gestures: double-tap to skip, touch and hold for 2x, and swipe for volume and brightness, with Picture in Picture and Lock Screen controls
+- Reminders for upcoming episodes and films, a Home Screen widget, a Control Center button, Shortcuts and Spotlight
+- A SideStore and AltStore source, so new versions show up there
+
+### Mac
+- Depth in artwork: a film's title stands behind the people in its picture, and the scene shifts with the pointer. Posters lean towards the pointer too
 - Light from the film: Home and title pages take on the picture's colours, and the player's black bars glow with the film
-- MKV files play, with all their languages and subtitles
-- Films start sooner: the search begins when you open a title's page, and near the end of an episode for the next one
-- Sources, their order and the defaults now follow OpenStream for Windows; closed sources are gone, and dead links are left out before you see them. Your source choices start over once
 - Quality menu, Try Another Version, a small window that stays on top, and single-key shortcuts in the player
-- A separate audio language for anime, and subtitles that come on when the sound is in another language
-- Posters lean towards the pointer and catch the light
-- Fixed: titles whose logo is an SVG or black showed no name
-- Your own lists: make, rename and delete them in the sidebar (File → New List, ⌘N), and add titles with Add to List in any title's menu
-- Mark a whole season or every episode of a series as watched or unwatched
-- Hide titles you don't want to see while browsing; Settings → Library brings them back
-- Pause Watch History in Settings → Library
+- Make a list with File → New List (⌘N)
+- OpenStream tells you when a new version is out (OpenStream → Check for Updates…)
+
+### On both
+- Your own lists: make, rename and delete them, and add titles from any title's menu
 - Upcoming: new episodes of the series you watch and films on your Watchlist, day by day
 - Popular on Netflix, Prime Video, Disney+, Apple TV, HBO Max and Crunchyroll rows on Home, for your country
-- Reorder and hide Home's rows in Settings → General
-- Sleep timer in the player and the Playback menu: pause after a time or when the episode or film ends
-- OpenStream tells you when a new version is out (OpenStream → Check for Updates…)
-- Fixed: some series played the wrong episode, often from another season, because Stremio add-ons, OpenSubtitles and the anime sites number episodes differently from TMDB. Episodes are now matched by the day they aired
+- Reorder and hide Home's rows, hide titles you don't want to see while browsing, and pause Watch History, all in Settings
+- Mark a whole season as watched or unwatched, and on the Mac every episode of a series
+- Sleep timer: pause after a time, or when the episode or film ends
+- MKV files play, with their languages and subtitles
+- Films start sooner: the search begins when you open a title's page, and near the end of an episode for the next one
+- A separate audio language for anime, and subtitles that come on when the sound is in another language
+- Sources, their order and the defaults now follow OpenStream for Windows; closed sources are gone, and dead links are left out before you see them. Your source choices on the Mac start over once
+
+### Fixed
+- Some series played the wrong episode, often from another season, because Stremio add-ons, OpenSubtitles and the anime sites number episodes differently from TMDB. Episodes are now matched by the day they aired
+- Titles whose logo is an SVG or black showed no name
 
 ## 0.1 (November 2026)
 

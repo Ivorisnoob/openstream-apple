@@ -13,8 +13,9 @@ plutil -convert json -o "$info" "$plists[1]"
 version="$(jq -r .CFBundleShortVersionString "$info")"
 [[ "v$version" == "$tag" ]] || { echo "The app is $version but the tag is $tag" >&2; exit 1; }
 
-# This version's part of the changelog, or what's still under "Unreleased".
-section() { awk -v h="$1" '/^## /{on = ($2 == h); next} on' "$root/CHANGELOG.md" | sed -e '/./,$!d'; }
+# This version's part of the changelog, or what's still under "Unreleased". The stores show it as
+# plain text, so its headings lose their marks.
+section() { awk -v h="$1" '/^## /{on = ($2 == h); next} on' "$root/CHANGELOG.md" | sed -e 's/^### //' -e '/./,$!d'; }
 notes="$(section "$version")"
 [[ -n "$notes" ]] || notes="$(section Unreleased)"
 
