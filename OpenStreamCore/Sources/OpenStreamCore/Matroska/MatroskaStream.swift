@@ -243,8 +243,8 @@ public actor MatroskaStream {
             let milliseconds = Int((time * 1000).rounded())
             return String(format: "%02d:%02d:%02d.%03d", milliseconds / 3_600_000, milliseconds / 60000 % 60, milliseconds / 1000 % 60, milliseconds % 1000)
         }
-        // The server has already sent the "WEBVTT" line.
-        var out = "X-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\n\n"
+        // The server has already sent the WebVTT header block.
+        var out = ""
         for frame in frames where frame.track == track.number {
             var line = String(decoding: frame.data, as: UTF8.self).replacingOccurrences(of: "\r", with: "")
             if track.codec != "S_TEXT/UTF8" {

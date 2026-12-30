@@ -77,7 +77,7 @@ public final class MatroskaServer: @unchecked Sendable {
                 let head = String(decoding: all[..<end.lowerBound], as: UTF8.self)
                 let rest = Data(all[end.upperBound...])
                 Task {
-                    await self.reply(connection, head)
+                    guard await self.reply(connection, head) else { return }
                     self.receive(connection, rest)
                 }
             } else if isOver || all.count > 65536 {
@@ -88,16 +88,19 @@ public final class MatroskaServer: @unchecked Sendable {
         }
     }
 
-    private func reply(_ connection: NWConnection, _ head: String) async {
+    /// Returns whether the connection is still open for another request.
+    private func reply(_ connection: NWConnection, _ head: String) async -> Bool {
         let lines = head.components(separatedBy: "\r\n")
         let request = lines[0].split(separator: " ")
         guard request.count >= 2, request[0] == "GET" || request[0] == "HEAD" else {
-            return await send(connection, "405 Method Not Allowed", nil, "", isHead: false)
+            await send(connection, "405 Method Not Allowed", nil, "", isHead: false)
+            return true
         }
         let isHead = request[0] == "HEAD"
         let path = request[1].split(separator: "?")[0].split(separator: "/").map(String.init)
         guard let key = path.first, let stream = lock.withLock({ streams[key] }) else {
-            return await send(connection, "404 Not Found", nil, "", isHead: isHead)
+            await send(connection, "404 Not Found", nil, "", isHead: isHead)
+            return true
         }
         // A media part has to come from the film's own server first. AVPlayer gives up on an address
         // that says nothing for a few seconds, so the answer is begun at once, its length to follow.
@@ -107,11 +110,16 @@ public final class MatroskaServer: @unchecked Sendable {
             // On a slow host even a begun answer runs into that limit, so an empty box (or a
             // subtitle comment), which players skip, goes out every two seconds.
             let isText = name.hasSuffix(".vtt")
-            if isText { await write(connection, chunk(Data("WEBVTT\n".utf8))) }
+            if isText {
+                // Close the WebVTT header block before any NOTE keepalive comment is sent.
+                await write(connection, chunk(Data("WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\n\n".utf8)))
+            }
+            let keepAlive = isText ? chunk(Data("NOTE\n\n".utf8)) : chunk(Data([0, 0, 0, 8] + Array("free".utf8)))
             let waiting = Task {
                 while !Task.isCancelled {
-                    if !isText { await write(connection, chunk(Data([0, 0, 0, 8] + Array("free".utf8)))) }
                     try? await Task.sleep(for: .seconds(2))
+                    if Task.isCancelled { break }
+                    await write(connection, keepAlive)
                 }
             }
             let found = try? await stream.answer(Array(path.dropFirst()))
@@ -120,25 +128,49 @@ public final class MatroskaServer: @unchecked Sendable {
             guard let answer = found else {
                 // Cut off, which AVPlayer takes as a dropped connection and asks again.
                 connection.cancel()
-                return
+                return false
             }
-            return await write(connection, chunk(answer.data) + Data("0\r\n\r\n".utf8))
+            await write(connection, Self.chunkedBody(answer.data))
+            return true
         }
         do {
             guard let answer = try await stream.answer(Array(path.dropFirst())) else {
-                return await send(connection, "404 Not Found", nil, "", isHead: isHead)
+                await send(connection, "404 Not Found", nil, "", isHead: isHead)
+                return true
             }
-            let range = lines.first { $0.lowercased().hasPrefix("range:") }?.firstMatch(of: /bytes=(\d+)-(\d*)/)
-            if let range, let from = Int(range.1), from < answer.data.count {
-                let to = min(Int(range.2) ?? answer.data.count - 1, answer.data.count - 1)
-                let extra = "Content-Range: bytes \(from)-\(to)/\(answer.data.count)\r\n"
-                return await send(connection, "206 Partial Content", Answer(answer.data.subdata(in: from..<max(from, to + 1)), answer.type), extra, isHead: isHead)
+            if let header = lines.first(where: { $0.lowercased().hasPrefix("range:") }),
+               header.contains(/bytes=\d+-\d*/) {
+                guard let span = Self.parseRange(header, total: answer.data.count) else {
+                    await send(connection, "416 Range Not Satisfiable", nil, "Content-Range: bytes */\(answer.data.count)\r\n", isHead: isHead)
+                    return true
+                }
+                let extra = "Content-Range: bytes \(span.lowerBound)-\(span.upperBound - 1)/\(answer.data.count)\r\n"
+                await send(connection, "206 Partial Content", Answer(answer.data.subdata(in: span), answer.type), extra, isHead: isHead)
+                return true
             }
             await send(connection, "200 OK", Answer(answer.data, answer.type), "", isHead: isHead)
         } catch {
             // 503 has AVPlayer ask again; by then the connection may be back.
             await send(connection, "503 Service Unavailable", nil, "", isHead: isHead)
         }
+        return true
+    }
+
+    static func parseRange(_ header: String, total: Int) -> Range<Int>? {
+        guard total > 0, let match = header.firstMatch(of: /bytes=(\d+)-(\d*)/),
+              let from = Int(match.1), from < total
+        else { return nil }
+        let to = min(Int(match.2) ?? total - 1, total - 1)
+        guard from <= to else { return nil }
+        return from..<(to + 1)
+    }
+
+    static func chunkedBody(_ data: Data) -> Data {
+        guard !data.isEmpty else { return Data("0\r\n\r\n".utf8) }
+        var out = Data((String(data.count, radix: 16) + "\r\n").utf8)
+        out.append(data)
+        out.append(Data("\r\n0\r\n\r\n".utf8))
+        return out
     }
 
     private struct Answer {
