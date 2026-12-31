@@ -25,6 +25,29 @@ Picture in Picture, AirPlay, subtitles, audio languages and full screen.
 
 OpenStream for Mac is the Apple sibling of [OpenStream for Android](https://github.com/Ivorisnoob/OpenStream), built for the Mac in SwiftUI rather than ported to it. It shares Android's source catalog and ideas, not its design.
 
+### On iPhone
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/iphone/anime.png" width="200" alt="Anime"><br><sub>Anime</sub></td>
+    <td align="center"><img src="docs/screenshots/iphone/series.png" width="200" alt="A series, ready to resume"><br><sub>A series, ready to resume</sub></td>
+    <td align="center"><img src="docs/screenshots/iphone/episodes.png" width="200" alt="Episodes"><br><sub>Episodes</sub></td>
+    <td align="center"><img src="docs/screenshots/iphone/film.png" width="200" alt="A film"><br><sub>A film</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/iphone/tonight.png" width="200" alt="Tonight: what fits your evening"><br><sub>Tonight: what fits your evening</sub></td>
+    <td align="center"><img src="docs/screenshots/iphone/library.png" width="200" alt="Library"><br><sub>Library</sub></td>
+    <td align="center"><img src="docs/screenshots/iphone/watchlist.png" width="200" alt="Watchlist"><br><sub>Watchlist</sub></td>
+    <td align="center"><img src="docs/screenshots/iphone/list.png" width="200" alt="Your own lists"><br><sub>Your own lists</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/iphone/light.png" width="200" alt="Light mode"><br><sub>Light mode</sub></td>
+    <td align="center"><img src="docs/screenshots/iphone/live-action.png" width="200" alt="Films beyond anime"><br><sub>Films beyond anime</sub></td>
+    <td align="center"><img src="docs/screenshots/iphone/search.png" width="200" alt="Search"><br><sub>Search</sub></td>
+    <td align="center"><img src="docs/screenshots/iphone/dns.png" width="200" alt="Encrypted DNS"><br><sub>Encrypted DNS</sub></td>
+  </tr>
+</table>
+
 ## Features
 
 **Discover**
@@ -40,6 +63,9 @@ OpenStream for Mac is the Apple sibling of [OpenStream for Android](https://gith
 - Audio languages: the stream's own tracks, and other languages found across sources (anime sub and dub)
 - Skip Intro and Skip Recap for anime, and the next episode lined up when the credits roll
 - DASH streams play too, rewritten as HLS on the Mac
+
+**Get connected**
+- Encrypted DNS on by default (AdGuard, Cloudflare, Google or the system's own), as some internet providers block TMDB
 
 **Keep track**
 - Continue Watching, Watchlist and History
