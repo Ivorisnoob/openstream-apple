@@ -52,6 +52,8 @@ nonisolated struct PickProvider: TimelineProvider {
 
     private static func entry(_ family: WidgetFamily) async -> PickEntry {
         let key = Bundle.main.object(forInfoDictionaryKey: "TMDBAPIKey") as? String ?? ""
+        // The app's choice can't be read from here (no app group), so the default is used.
+        await EncryptedDNS.prepare(.adguard)
         let tmdb = TMDB(apiKey: key, cacheDirectory: nil)
         let titles = ((try? await tmdb.titles(.trending(nil))) ?? []).filter { $0.posterPath != nil && $0.backdropPath != nil }
         guard !titles.isEmpty else { return PickEntry(date: .now, items: []) }

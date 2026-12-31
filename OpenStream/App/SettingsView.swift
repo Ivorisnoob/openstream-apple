@@ -65,6 +65,15 @@ private struct GeneralSettings: View {
                 }
             }
             Section {
+                Picker("DNS", selection: $settings.dns) {
+                    ForEach(DNSChoice.allCases) { Text($0.name).tag($0) }
+                }
+            } header: {
+                Text("Network")
+            } footer: {
+                Text("Some internet providers block the service film information comes from. AdGuard, Cloudflare and Google get around that with encrypted DNS. System uses your network's own.")
+            }
+            Section {
                 Toggle("Check for updates automatically", isOn: $settings.checksForUpdates)
                 LabeledContent("Version \(app.updates.currentVersion)") {
                     Button("Check Now") { Task { await app.updates.check(asked: true) } }

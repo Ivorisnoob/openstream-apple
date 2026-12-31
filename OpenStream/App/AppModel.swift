@@ -34,6 +34,8 @@ final class AppModel {
     #endif
 
     init() {
+        // Before anything asks the network.
+        EncryptedDNS.use(settings.dns)
         let support = URL.applicationSupportDirectory.appending(path: "OpenStream")
         let caches = URL.cachesDirectory.appending(path: "com.ivor.openstream")
         tmdb = TMDB(apiKey: Secrets.tmdbKey, cacheDirectory: caches.appending(path: "TMDB"))

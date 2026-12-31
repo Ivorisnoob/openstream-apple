@@ -38,6 +38,13 @@ final class AppSettings {
     /// Nothing watched is remembered: no positions, Continue Watching or history.
     var pausesHistory: Bool { didSet { save(pausesHistory, Keys.pausesHistory) } }
     var checksForUpdates: Bool { didSet { save(checksForUpdates, Keys.checksForUpdates) } }
+    /// Where host names are looked up; new requests follow a change at once.
+    var dns: DNSChoice {
+        didSet {
+            save(dns.rawValue, Keys.dns)
+            if dns != oldValue { EncryptedDNS.use(dns) }
+        }
+    }
 
     enum StartPage: String, CaseIterable, Identifiable {
         case home, movies, shows, anime, watchlist
@@ -153,6 +160,7 @@ final class AppSettings {
         static let hiddenHomeRows = "openstream.home.hiddenRows"
         static let pausesHistory = "openstream.library.pausesHistory"
         static let checksForUpdates = "openstream.updates.automatic"
+        static let dns = "openstream.network.dns"
         static let autoStart = "openstream.player.autoStart"
         static let resume = "openstream.player.resume"
         static let autoplay = "openstream.player.autoplayNext"
@@ -183,6 +191,7 @@ final class AppSettings {
         hiddenHomeRows = defaults.stringArray(forKey: Keys.hiddenHomeRows) ?? []
         pausesHistory = defaults.bool(forKey: Keys.pausesHistory)
         checksForUpdates = defaults.bool(forKey: Keys.checksForUpdates)
+        dns = DNSChoice(rawValue: defaults.string(forKey: Keys.dns) ?? "") ?? .adguard
         startsAutomatically = defaults.bool(forKey: Keys.autoStart)
         resumesPlayback = defaults.bool(forKey: Keys.resume)
         autoplaysNextEpisode = defaults.bool(forKey: Keys.autoplay)
@@ -219,6 +228,7 @@ final class AppSettings {
         hiddenHomeRows = fresh.hiddenHomeRows
         pausesHistory = fresh.pausesHistory
         checksForUpdates = fresh.checksForUpdates
+        dns = fresh.dns
         startsAutomatically = fresh.startsAutomatically
         resumesPlayback = fresh.resumesPlayback
         autoplaysNextEpisode = fresh.autoplaysNextEpisode

@@ -19,6 +19,7 @@ The first OpenStream for iPhone and iPad, and a big update for the Mac.
 - OpenStream tells you when a new version is out (OpenStream → Check for Updates…)
 
 ### On both
+- Encrypted DNS, on from the start, for internet providers that block film information. Choose AdGuard, Cloudflare, Google or your system's own in Settings
 - Your own lists: make, rename and delete them, and add titles from any title's menu
 - Upcoming: new episodes of the series you watch and films on your Watchlist, day by day
 - Popular on Netflix, Prime Video, Disney+, Apple TV, HBO Max and Crunchyroll rows on Home, for your country
