@@ -728,3 +728,25 @@ struct EpisodeNumberingTests {
         #expect(undated?.anilistID == 2 && undated?.episode == 1)
     }
 }
+
+@Suite("Link check")
+struct LinkCheckTests {
+    @Test func transientErrorsAreSlowNotDead() {
+        let transient: [URLError.Code] = [
+            .timedOut, .cancelled, .notConnectedToInternet, .networkConnectionLost,
+            .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed,
+            .internationalRoamingOff, .resourceUnavailable,
+        ]
+        for code in transient {
+            #expect(LinkCheck.classify(URLError(code)) == .slow)
+        }
+        #expect(LinkCheck.classify(CancellationError()) == .slow)
+    }
+
+    @Test func permanentErrorsAreDead() {
+        let permanent: [URLError.Code] = [.badURL, .unsupportedURL, .httpTooManyRedirects, .secureConnectionFailed]
+        for code in permanent {
+            #expect(LinkCheck.classify(URLError(code)) == .dead)
+        }
+    }
+}
