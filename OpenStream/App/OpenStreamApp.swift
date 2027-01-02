@@ -112,6 +112,7 @@ private struct AppCommands: Commands {
                 case .movies: model.movies.load(fresh: true)
                 case .shows: model.shows.load(fresh: true)
                 case .anime: model.anime.load(fresh: true)
+                case .tonight: model.tonight.dealAgain(app: model)
                 default: break
                 }
             }

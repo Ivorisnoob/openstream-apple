@@ -31,6 +31,7 @@ final class AppModel {
     @ObservationIgnored private(set) lazy var shows = BrowseModel(tmdb: tmdb, style: .shows)
     @ObservationIgnored private(set) lazy var anime = BrowseModel(tmdb: tmdb, style: .anime)
     @ObservationIgnored private(set) lazy var upcoming = UpcomingModel(tmdb: tmdb)
+    let tonight = TonightModel()
     #endif
 
     init() {

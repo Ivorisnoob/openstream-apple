@@ -1,91 +1,13 @@
-import Observation
 import OpenStreamCore
 import SwiftUI
 import UIKit
-
-/// Tonight: say how long you have by turning a dial, and be dealt a hand of things that fit.
-///
-/// Choosing by time is the question people really ask ("it's half past ten, what can we finish?")
-/// and a poster wall can't answer it.
-@Observable
-final class TonightModel {
-    enum Kind: String, CaseIterable, Identifiable {
-        case films = "Films", episodes = "Episodes", unfinished = "Unfinished"
-        var id: Self { self }
-    }
-
-    private(set) var hand: [TitleSummary] = []
-    private(set) var runtimes: [TitleRef: Int] = [:]
-    private(set) var isDealt = false
-    private(set) var isLoading = false
-    private(set) var error: String?
-    private(set) var dealt = 0
-    @ObservationIgnored private var task: Task<Void, Never>?
-
-    func deal(minutes: Int, kind: Kind, app: AppModel, shuffled: Bool = false, animated: Bool) {
-        task?.cancel()
-        task = Task {
-            // The dial passes many values on its way; only the one it rests on is looked up.
-            try? await Task.sleep(for: .milliseconds(shuffled ? 0 : 320))
-            guard !Task.isCancelled else { return }
-            withAnimation(animated ? .spring(duration: 0.35) : nil) { isDealt = false }
-            isLoading = true
-            error = nil
-            // Unfinished keeps what's left here, the others the whole length.
-            runtimes = [:]
-            do {
-                let found = try await find(minutes: minutes, kind: kind, app: app, shuffled: shuffled)
-                if animated { try await Task.sleep(for: .milliseconds(260)) }
-                try Task.checkCancellation()
-                hand = Array(found.prefix(11))
-                isLoading = false
-                withAnimation(animated ? .spring(duration: 0.6, bounce: 0.25) : nil) { isDealt = true }
-                dealt += 1
-                await readRuntimes(app.tmdb)
-            } catch is CancellationError {
-            } catch let failure {
-                guard !Task.isCancelled else { return }
-                hand = []
-                isLoading = false
-                error = failure.friendlyMessage
-            }
-        }
-    }
-
-    private func find(minutes: Int, kind: Kind, app: AppModel, shuffled: Bool) async throws -> [TitleSummary] {
-        let library = app.library
-        if kind == .unfinished {
-            let items = library.continueWatching.filter { item in
-                item.position.duration > 0 && (item.position.duration - item.position.seconds) / 60 <= Double(minutes)
-            }
-            for item in items { runtimes[item.title.ref] = Int((item.position.duration - item.position.seconds) / 60) }
-            return shuffled ? items.map(\.title).shuffled() : items.map(\.title)
-        }
-        let media: MediaKind = kind == .films ? .movie : .tv
-        // Close to the time there is: a short film in a long evening isn't what was asked for.
-        let floor = kind == .films ? max(60, minutes - 30) : max(5, min(minutes, 60) - 25)
-        let filters = ["with_runtime.lte": String(max(minutes, floor)), "with_runtime.gte": String(floor), "sort_by": "popularity.desc",
-                       "vote_count.gte": kind == .films ? "400" : "150", "vote_average.gte": "6.3"]
-        let page = shuffled ? Int.random(in: 1...5) : 1
-        var titles = try await app.tmdb.titles(.discover(media, filters), page: page)
-        if titles.isEmpty, page > 1 { titles = try await app.tmdb.titles(.discover(media, filters)) }
-        let fresh = library.visible(titles).filter { $0.posterPath != nil && !library.isWatched($0.ref) }
-        return shuffled ? fresh.shuffled() : fresh
-    }
-
-    private func readRuntimes(_ tmdb: TMDB) async {
-        for title in hand where runtimes[title.ref] == nil {
-            guard !Task.isCancelled else { return }
-            if let runtime = try? await tmdb.details(title.ref).runtime { runtimes[title.ref] = runtime }
-        }
-    }
-}
 
 struct TonightScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(Stage.self) private var stage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.colorScheme) private var scheme
     @AppStorage("openstream.tonight.minutes") private var minutes = 100
     @AppStorage("openstream.tonight.kind") private var kind = TonightModel.Kind.films
     @State private var model = TonightModel()
@@ -103,7 +25,8 @@ struct TonightScreen: View {
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 420)
                 layout {
-                    TimeDial(minutes: $minutes, tint: Tints.shared[frontTitle?.posterPath])
+                    TimeDial(minutes: $minutes, length: Format.minutes(Double(minutes) * 60),
+                             accent: (Tints.shared[frontTitle?.posterPath] ?? .neutral).accent(scheme))
                         .frame(width: 250, height: 250)
                     VStack(spacing: 12) {
                         deck.frame(height: 292)
@@ -130,7 +53,7 @@ struct TonightScreen: View {
         .onChange(of: model.dealt) { front = 0 }
         .onChange(of: stage.tonightMinutes, initial: true) { _, asked in
             guard let asked else { return }
-            minutes = min(240, max(20, asked))
+            minutes = TimeDial.clamped(asked)
             stage.tonightMinutes = nil
         }
         .task { if model.hand.isEmpty { deal() } }
@@ -174,91 +97,9 @@ struct TonightScreen: View {
         guard let runtime = model.runtimes[title.ref] else { return title.facts }
         let length = Format.minutes(Double(runtime) * 60)
         let left = minutes - runtime
-        if kind == .unfinished { return "\(length) left to watch" }
-        if kind == .episodes, runtime > 0, minutes / runtime > 1 { return "\(length) each, time for \(minutes / runtime)" }
+        if model.kind == .unfinished { return "\(length) left to watch" }
+        if model.kind == .episodes, runtime > 0, minutes / runtime > 1 { return "\(length) each, time for \(minutes / runtime)" }
         return left > 0 ? "\(length), with \(left) min to spare" : length
-    }
-}
-
-/// A 270-degree dial from 20 minutes to four hours, ticking every five. It says when you'd be done.
-private struct TimeDial: View {
-    @Binding var minutes: Int
-    let tint: Tint?
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    private static let range = 20...240
-    private var fraction: Double { Double(minutes - 20) / 220 }
-
-    var body: some View {
-        GeometryReader { proxy in
-            let side = min(proxy.size.width, proxy.size.height), radius = side / 2 - 16
-            let accent = (tint ?? .neutral).accent(scheme)
-            ZStack {
-                ticks(radius: radius - 24, accent: accent)
-                Circle().inset(by: 16).trim(from: 0, to: 0.75)
-                    .stroke(.primary.opacity(0.1), style: StrokeStyle(lineWidth: 24, lineCap: .round))
-                    .rotationEffect(.degrees(135))
-                Circle().inset(by: 16).trim(from: 0, to: max(0.001, 0.75 * fraction))
-                    .stroke(AngularGradient(colors: [accent.opacity(0.35), accent], center: .center, startAngle: .zero, endAngle: .degrees(270 * max(0.05, fraction))),
-                            style: StrokeStyle(lineWidth: 24, lineCap: .round))
-                    .rotationEffect(.degrees(135))
-                Circle().fill(.white).frame(width: 34, height: 34)
-                    .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
-                    .offset(x: radius)
-                    .rotationEffect(.degrees(135 + 270 * fraction))
-                VStack(spacing: 2) {
-                    Text("I have").font(.footnote).foregroundStyle(.secondary)
-                    Text(Format.minutes(Double(minutes) * 60))
-                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                        .contentTransition(.numericText(value: Double(minutes)))
-                        .minimumScaleFactor(0.6)
-                    // The end moves with the clock even when the dial doesn't.
-                    TimelineView(.everyMinute) { context in
-                        Text("done by \(context.date.addingTimeInterval(Double(minutes) * 60).formatted(date: .omitted, time: .shortened))")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                .lineLimit(1)
-                .frame(width: side * 0.58)
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-            .contentShape(Circle())
-            .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { turn($0.location, in: proxy.size) })
-        }
-        .animation(.snappy(duration: 0.2), value: minutes)
-        .sensoryFeedback(.selection, trigger: minutes)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Time you have")
-        .accessibilityValue(Format.minutes(Double(minutes) * 60))
-        .accessibilityAdjustableAction { direction in
-            minutes = min(240, max(20, minutes + (direction == .increment ? 10 : -10)))
-        }
-    }
-
-    private func ticks(radius: CGFloat, accent: Color) -> some View {
-        ForEach(0..<45, id: \.self) { index in
-            let isHour = (20 + index * 5) % 60 == 0
-            Capsule()
-                .fill(Double(index) / 44 <= fraction ? AnyShapeStyle(accent) : AnyShapeStyle(.primary.opacity(0.2)))
-                .frame(width: isHour ? 10 : 5, height: 2)
-                .offset(x: radius)
-                .rotationEffect(.degrees(135 + 270 * Double(index) / 44))
-        }
-    }
-
-    private func turn(_ point: CGPoint, in size: CGSize) {
-        let dx = point.x - size.width / 2, dy = point.y - size.height / 2
-        guard hypot(dx, dy) > 34 else { return }
-        var degrees = atan2(dy, dx) * 180 / .pi - 135
-        while degrees < 0 { degrees += 360 }
-        // In the gap at the foot, the nearer end is meant.
-        let share = degrees > 270 ? (degrees > 315 ? 0 : 1) : degrees / 270
-        let value = 20 + Int((share * 44).rounded()) * 5
-        // Crossing the gap would leap from four hours to twenty minutes under the finger.
-        guard abs(value - minutes) < 150 else { return }
-        if value != minutes { minutes = value }
     }
 }
 

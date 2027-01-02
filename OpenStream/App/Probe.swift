@@ -24,6 +24,7 @@ enum Probe {
     /// plays it, to look at a screen without clicking through to it.
     static func openIfAsked(_ app: AppModel) async {
         guard let spec = ProcessInfo.processInfo.environment["OPENSTREAM_OPEN"] else { return }
+        if let place = (SidebarItem.browse + SidebarItem.library).first(where: { $0.name.lowercased() == spec }) { return app.select(place) }
         var parts = spec.split(separator: ":").map(String.init)
         let plays = parts.first == "play"
         if plays { parts.removeFirst() }
