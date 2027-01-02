@@ -53,6 +53,8 @@ OpenStream for Mac is the Apple sibling of [OpenStream for Android](https://gith
 **Discover**
 - Home, Movies, TV Shows and Anime, each with featured titles and shelves of what's trending, popular, new and top rated
 - Title pages with seasons and episodes, cast and crew, trailers, and more like it
+- Tonight: turn a dial to the time you have, and get films, episodes or unfinished titles that fit
+- Upcoming: new episodes of the series you watch and films on your Watchlist, day by day
 - Search as you type, for films, series and people, with genres to browse
 
 **Watch**
@@ -62,13 +64,14 @@ OpenStream for Mac is the Apple sibling of [OpenStream for Android](https://gith
 - Subtitles from OpenSubtitles and the sources, with size, colour and background of your choosing
 - Audio languages: the stream's own tracks, and other languages found across sources (anime sub and dub)
 - Skip Intro and Skip Recap for anime, and the next episode lined up when the credits roll
-- DASH streams play too, rewritten as HLS on the Mac
+- MKV files and DASH streams play too, rewritten as HLS on the device
+- A sleep timer
 
 **Get connected**
 - Encrypted DNS on by default (AdGuard, Cloudflare, Google or the system's own), as some internet providers block TMDB
 
 **Keep track**
-- Continue Watching, Watchlist and History
+- Continue Watching, Watchlist, History and your own lists
 - Back up your library to a file and restore it on another Mac
 
 ## Download
