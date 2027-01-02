@@ -728,3 +728,20 @@ struct EpisodeNumberingTests {
         #expect(undated?.anilistID == 2 && undated?.episode == 1)
     }
 }
+
+@Suite("Matroska server")
+struct MatroskaServerTests {
+    @Test func parsesValidAndRejectsInvalidRanges() {
+        #expect(MatroskaServer.parseRange("Range: bytes=0-9", total: 100) == 0..<10)
+        #expect(MatroskaServer.parseRange("Range: bytes=90-", total: 100) == 90..<100)
+        #expect(MatroskaServer.parseRange("Range: bytes=90-999", total: 100) == 90..<100)
+        #expect(MatroskaServer.parseRange("Range: bytes=10-5", total: 100) == nil)
+        #expect(MatroskaServer.parseRange("Range: bytes=100-110", total: 100) == nil)
+        #expect(MatroskaServer.parseRange("Range: bytes=0-0", total: 0) == nil)
+    }
+
+    @Test func encodesChunkedBodiesWithoutEmptyTerminatorDuplicate() {
+        #expect(MatroskaServer.chunkedBody(Data()) == Data("0\r\n\r\n".utf8))
+        #expect(MatroskaServer.chunkedBody(Data("hi".utf8)) == Data("2\r\nhi\r\n0\r\n\r\n".utf8))
+    }
+}
