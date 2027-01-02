@@ -727,4 +727,14 @@ struct EpisodeNumberingTests {
         let undated = AnimeEpisodeMapper.pick(in: chain, season: 2, episode: 1, airDate: nil)
         #expect(undated?.anilistID == 2 && undated?.episode == 1)
     }
+
+    @Test func airDayRejectsImpossibleCalendarDates() {
+        #expect(AirDay.number("2024-02-29") != nil)
+        #expect(AirDay.number("2000-02-29") != nil)
+        #expect(AirDay.number("2026-02-29") == nil)
+        #expect(AirDay.number("1900-02-29") == nil)
+        #expect(AirDay.number("2026-04-31") == nil)
+        #expect(AirDay.number("2026-02-31") == nil)
+        #expect(AirDay.number("2026-04-30") != nil)
+    }
 }
